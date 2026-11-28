@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{FileEntry, Result};
+use crate::{FileEntry, Result, VideoFingerprint, VideoMeta};
 
 /// Hashes known for a file whose size and mtime haven't changed since they were computed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -48,9 +48,103 @@ impl HashCache {
                 mtime   INTEGER NOT NULL,
                 partial INTEGER,
                 full    BLOB
+            );
+            CREATE TABLE IF NOT EXISTS videos (
+                path        TEXT PRIMARY KEY,
+                size        INTEGER NOT NULL,
+                mtime       INTEGER NOT NULL,
+                fp_version  INTEGER NOT NULL,
+                width       INTEGER NOT NULL,
+                height      INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                bitrate     INTEGER NOT NULL,
+                codec       TEXT NOT NULL,
+                frames      BLOB NOT NULL,
+                flat_mask   INTEGER NOT NULL
             );",
         )?;
         Ok(Self { conn })
+    }
+
+    /// Cached metadata and fingerprint for `file`, if computed by algorithm `version`
+    /// and the file hasn't changed since.
+    pub fn get_video(
+        &self,
+        file: &FileEntry,
+        version: i64,
+    ) -> Result<Option<(VideoMeta, VideoFingerprint)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT width, height, duration_ms, bitrate, codec, frames, flat_mask FROM videos
+             WHERE path = ?1 AND size = ?2 AND mtime = ?3 AND fp_version = ?4",
+        )?;
+        let row = stmt
+            .query_row(
+                params![path_key(&file.path), file.size as i64, file.mtime, version],
+                |r| {
+                    let meta = VideoMeta {
+                        width: r.get(0)?,
+                        height: r.get(1)?,
+                        duration_ms: r.get::<_, i64>(2)? as u64,
+                        bitrate: r.get::<_, i64>(3)? as u64,
+                        codec: r.get(4)?,
+                    };
+                    let bytes: Vec<u8> = r.get(5)?;
+                    let flat = r.get::<_, i64>(6)? as u64;
+                    let frames = bytes
+                        .as_chunks::<8>()
+                        .0
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let flat_frame = i < 64 && flat & (1 << i) != 0;
+                            (!flat_frame).then(|| u64::from_le_bytes(*c))
+                        })
+                        .collect();
+                    Ok((meta, VideoFingerprint { frames }))
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn put_videos<'a>(
+        &mut self,
+        version: i64,
+        items: impl IntoIterator<Item = (&'a FileEntry, &'a VideoMeta, &'a VideoFingerprint)>,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO videos
+                 (path, size, mtime, fp_version, width, height, duration_ms, bitrate, codec, frames, flat_mask)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            )?;
+            for (file, meta, fp) in items {
+                let mut bytes = Vec::with_capacity(fp.frames.len() * 8);
+                let mut flat = 0u64;
+                for (i, frame) in fp.frames.iter().enumerate() {
+                    bytes.extend_from_slice(&frame.unwrap_or(0).to_le_bytes());
+                    if frame.is_none() && i < 64 {
+                        flat |= 1 << i;
+                    }
+                }
+                stmt.execute(params![
+                    path_key(&file.path),
+                    file.size as i64,
+                    file.mtime,
+                    version,
+                    meta.width,
+                    meta.height,
+                    meta.duration_ms as i64,
+                    meta.bitrate as i64,
+                    meta.codec,
+                    bytes,
+                    flat as i64,
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Cached hashes for `file`, or `None` if unknown or the file changed since.
@@ -124,6 +218,7 @@ mod tests {
             size,
             mtime,
             kind: MediaKind::Image,
+            video: None,
         }
     }
 
@@ -215,5 +310,34 @@ mod tests {
         }
         let cache = HashCache::open(&db).unwrap();
         assert_eq!(cache.get(&f).unwrap().unwrap().partial, Some(5));
+    }
+
+    #[test]
+    fn video_round_trip_and_invalidation() {
+        let mut cache = HashCache::open_in_memory().unwrap();
+        let f = entry(10, 100);
+        let meta = VideoMeta {
+            width: 1080,
+            height: 1920,
+            duration_ms: 76_992,
+            bitrate: 5_098_454,
+            codec: "h264".into(),
+        };
+        let fp = VideoFingerprint {
+            frames: vec![Some(u64::MAX), None, Some(42)],
+        };
+        cache.put_videos(1, [(&f, &meta, &fp)]).unwrap();
+
+        assert_eq!(cache.get_video(&f, 1).unwrap(), Some((meta, fp)));
+        assert_eq!(
+            cache.get_video(&f, 2).unwrap(),
+            None,
+            "other algorithm version"
+        );
+        assert_eq!(
+            cache.get_video(&entry(10, 200), 1).unwrap(),
+            None,
+            "file changed"
+        );
     }
 }

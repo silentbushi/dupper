@@ -29,9 +29,10 @@ export default function App() {
         s().setSelection([]);
         await s().loadSession();
         const sum = e.payload;
+        const similar = sum.similar_searched ? ` y ${formatCount(sum.similar_groups)} de videos similares` : "";
         s().showToast({
           kind: "ok",
-          text: `Escaneo completo: ${formatCount(sum.duplicate_groups)} grupos, ${formatBytes(sum.reclaimable_bytes)} recuperables.`,
+          text: `Escaneo completo: ${formatCount(sum.exact_groups)} grupos exactos${similar}, ${formatBytes(sum.reclaimable_bytes)} recuperables.`,
         });
       }),
       listen<ScanFailed>("scan-failed", (e) => {
@@ -41,6 +42,7 @@ export default function App() {
     ];
     // Picks up results if the webview reloaded while the backend kept its session.
     void s().loadSession();
+    void s().loadCaps();
     return () => unlisten.forEach((p) => void p.then((off) => off()));
   }, []);
 

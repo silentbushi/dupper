@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dupper_core::{Error, HashCache, MediaKind, ScanError, ScanOptions, scan, storage};
-use dupper_dedup::{DupGroup, ProgressEvent, Stage, find_exact};
+use dupper_dedup::{DupGroup, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_videos};
+use dupper_media::analyze_videos;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -27,12 +28,17 @@ impl Session {
     /// Recomputes the totals after files left the groups.
     pub fn refresh_totals(&mut self) {
         self.groups.retain(|g| g.files.len() > 1);
-        for g in &mut self.groups {
-            g.reclaimable_bytes = g.size * (g.files.len() as u64 - 1);
-        }
-        self.summary.duplicate_groups = self.groups.len();
-        self.summary.redundant_files = self.groups.iter().map(|g| g.files.len() - 1).sum();
-        self.summary.reclaimable_bytes = self.groups.iter().map(|g| g.reclaimable_bytes).sum();
+        self.groups.iter_mut().for_each(DupGroup::refresh);
+        let s = &mut self.summary;
+        s.duplicate_groups = self.groups.len();
+        s.similar_groups = self
+            .groups
+            .iter()
+            .filter(|g| g.match_kind == MatchKind::Similar)
+            .count();
+        s.exact_groups = s.duplicate_groups - s.similar_groups;
+        s.redundant_files = self.groups.iter().map(|g| g.files.len() - 1).sum();
+        s.reclaimable_bytes = self.groups.iter().map(|g| g.reclaimable_bytes).sum();
     }
 }
 
@@ -45,6 +51,10 @@ pub struct Summary {
     pub videos: usize,
     pub bytes_scanned: u64,
     pub duplicate_groups: usize,
+    pub exact_groups: usize,
+    pub similar_groups: usize,
+    /// Whether similar videos were searched for in this scan.
+    pub similar_searched: bool,
     pub redundant_files: usize,
     pub reclaimable_bytes: u64,
     pub cache_hits: usize,
@@ -62,6 +72,17 @@ enum StageName {
     Listing,
     PartialHash,
     FullHash,
+    VideoFingerprint,
+}
+
+impl From<Stage> for StageName {
+    fn from(s: Stage) -> Self {
+        match s {
+            Stage::PartialHash => Self::PartialHash,
+            Stage::FullHash => Self::FullHash,
+            Stage::VideoFingerprint => Self::VideoFingerprint,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -79,10 +100,17 @@ struct Failed {
     cancelled: bool,
 }
 
-pub fn spawn(app: AppHandle, root: PathBuf, opts: ScanOptions) {
+pub struct ScanRequest {
+    pub root: PathBuf,
+    pub opts: ScanOptions,
+    /// Search for similar videos too (needs FFmpeg).
+    pub similar: bool,
+}
+
+pub fn spawn(app: AppHandle, request: ScanRequest) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        match run(&app, &state, root, opts) {
+        match run(&app, &state, request) {
             Ok(session) => {
                 let _ = app.emit("scan-finished", &session.summary);
                 *state.session.lock().unwrap() = Some(session);
@@ -101,26 +129,23 @@ pub fn spawn(app: AppHandle, root: PathBuf, opts: ScanOptions) {
     });
 }
 
-fn run(
-    app: &AppHandle,
-    state: &AppState,
-    root: PathBuf,
-    opts: ScanOptions,
-) -> dupper_core::Result<Session> {
+fn run(app: &AppHandle, state: &AppState, request: ScanRequest) -> dupper_core::Result<Session> {
+    let ScanRequest {
+        root,
+        opts,
+        similar,
+    } = request;
     let started = Instant::now();
     let cancel = Arc::clone(&state.cancel);
     let mut cache = match HashCache::default_path() {
         Some(path) => Some(HashCache::open(&path)?),
         None => None,
     };
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(storage::default_io_threads(&root))
-        .build()
-        .map_err(|e| Error::Invalid(e.to_string()))?;
+    let pool = build_pool(storage::default_io_threads(&root))?;
 
     let emitter = Throttle::new(app.clone());
     let mut listed = 0u64;
-    let scanned = scan(&root, &opts, &cancel, |_| {
+    let mut scanned = scan(&root, &opts, &cancel, |_| {
         listed += 1;
         emitter.emit(StageName::Listing, listed, 0, 0, false);
     })?;
@@ -132,10 +157,7 @@ fn run(
     let stage = Mutex::new(StageName::PartialHash);
     let progress = |event: ProgressEvent| match event {
         ProgressEvent::StageStarted { stage: s, files } => {
-            let s = match s {
-                Stage::PartialHash => StageName::PartialHash,
-                Stage::FullHash => StageName::FullHash,
-            };
+            let s = StageName::from(s);
             *stage.lock().unwrap() = s;
             done.store(0, Ordering::Relaxed);
             bytes.store(0, Ordering::Relaxed);
@@ -150,14 +172,30 @@ fn run(
         }
     };
     let result = find_exact(&scanned.files, cache.as_mut(), &pool, &cancel, &progress)?;
+    let mut errors = scanned.errors;
+    errors.extend(result.errors);
+    let mut groups = result.groups;
+
+    let ffmpeg = similar.then_some(state.ffmpeg.as_ref()).flatten();
+    if let Some(ff) = ffmpeg {
+        let video_pool = build_pool(storage::default_video_threads(&root))?;
+        let analysis = analyze_videos(
+            &mut scanned.files,
+            ff,
+            cache.as_mut(),
+            &video_pool,
+            &cancel,
+            &progress,
+        )?;
+        errors.extend(analysis.errors);
+        groups = merge_similar_videos(&scanned.files, &analysis.fingerprints, groups);
+    }
 
     let images = scanned
         .files
         .iter()
         .filter(|f| f.kind == MediaKind::Image)
         .count();
-    let mut errors = scanned.errors;
-    errors.extend(result.errors);
     let error_count = errors.len();
     errors.truncate(MAX_REPORTED_ERRORS);
 
@@ -170,6 +208,9 @@ fn run(
             videos: scanned.files.len() - images,
             bytes_scanned: scanned.files.iter().map(|f| f.size).sum(),
             duplicate_groups: 0,
+            exact_groups: 0,
+            similar_groups: 0,
+            similar_searched: ffmpeg.is_some(),
             redundant_files: 0,
             reclaimable_bytes: 0,
             cache_hits: result.stats.cache_hits,
@@ -182,10 +223,17 @@ fn run(
             errors,
         },
         root,
-        groups: result.groups,
+        groups,
     };
     session.refresh_totals();
     Ok(session)
+}
+
+fn build_pool(threads: usize) -> dupper_core::Result<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .map_err(|e| Error::Invalid(e.to_string()))
 }
 
 /// Emits `scan-progress` at most every [`EMIT_INTERVAL`], from any thread.

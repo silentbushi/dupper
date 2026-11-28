@@ -1,0 +1,16 @@
+use serde::Serialize;
+
+/// Pipeline stages after listing, shared by every analysis that reports progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    PartialHash,
+    FullHash,
+    VideoFingerprint,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ProgressEvent {
+    StageStarted { stage: Stage, files: usize },
+    FileDone { stage: Stage, bytes: u64 },
+}

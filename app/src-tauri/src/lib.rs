@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 use dupper_core::Journal;
+use dupper_media::Ffmpeg;
 use tauri::Manager;
 
 use crate::scan_job::Session;
@@ -16,6 +17,8 @@ pub struct AppState {
     scanning: AtomicBool,
     cancel: Arc<AtomicBool>,
     journal: Mutex<Journal>,
+    /// `None` when FFmpeg isn't installed: similar-video search is unavailable.
+    ffmpeg: Option<Ffmpeg>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,15 +34,18 @@ pub fn run() {
                 scanning: AtomicBool::new(false),
                 cancel: Arc::new(AtomicBool::new(false)),
                 journal: Mutex::new(journal),
+                ffmpeg: Ffmpeg::locate(),
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::check_folder,
+            commands::capabilities,
             commands::start_scan,
             commands::cancel_scan,
             commands::get_session,
             commands::auto_select,
+            commands::keepers,
             commands::quarantine,
             commands::list_operations,
             commands::undo_operation,

@@ -1,28 +1,42 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronLeft, ChevronRight, FileImage, FileVideo, FolderOpen, Sparkles, Trash2, Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Eye, FileImage, FileVideo, FolderOpen, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Modal } from "../components/Modal";
 import { formatBadge, Preview } from "../components/Preview";
-import { api, type DupGroup, type FileEntry, type MediaKind } from "../lib/api";
-import { dirName, fileName, formatBytes, formatCount, formatMtime, relativeTo } from "../lib/format";
+import { api, type DupGroup, type FileEntry, type MatchKind, type MediaKind } from "../lib/api";
+import {
+  dirName,
+  fileName,
+  formatBitrate,
+  formatBytes,
+  formatClock,
+  formatCount,
+  formatMtime,
+  relativeTo,
+} from "../lib/format";
 import { useStore } from "../store";
 import { RulesModal } from "./RulesModal";
 
-type Filter = "all" | MediaKind;
+type KindFilter = "all" | MediaKind;
+type MatchFilter = "all" | MatchKind;
 
 export function Duplicates() {
   const session = useStore((s) => s.session);
   const selection = useStore((s) => s.selection);
   const setSelection = useStore((s) => s.setSelection);
   const setPage = useStore((s) => s.setPage);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [matchFilter, setMatchFilter] = useState<MatchFilter>("all");
   const [current, setCurrent] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const groups = useMemo(
-    () => (session?.groups ?? []).filter((g) => filter === "all" || g.kind === filter),
-    [session, filter],
+    () =>
+      (session?.groups ?? []).filter(
+        (g) => (kindFilter === "all" || g.kind === kindFilter) && (matchFilter === "all" || g.match_kind === matchFilter),
+      ),
+    [session, kindFilter, matchFilter],
   );
   const sizes = useMemo(() => {
     const m = new Map<string, number>();
@@ -40,16 +54,22 @@ export function Duplicates() {
     );
   }
   if (session.groups.length === 0) {
-    return <Empty title="Sin duplicados exactos" text={`No quedan copias idénticas en ${session.summary.root}.`} />;
+    return <Empty title="Sin duplicados" text={`No quedan copias en ${session.summary.root}.`} />;
   }
 
-  const index = Math.max(0, groups.findIndex((g) => g.hash === current));
+  const index = Math.max(0, groups.findIndex((g) => g.id === current));
   const group = groups[index] as DupGroup | undefined;
   const selectedBytes = [...selection].reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0);
-  const counts = {
-    all: session.groups.length,
-    image: session.groups.filter((g) => g.kind === "image").length,
-    video: session.groups.filter((g) => g.kind === "video").length,
+  const all = session.groups;
+  const kindCounts = {
+    all: all.length,
+    image: all.filter((g) => g.kind === "image").length,
+    video: all.filter((g) => g.kind === "video").length,
+  };
+  const matchCounts = {
+    all: all.length,
+    exact: all.filter((g) => g.match_kind === "exact").length,
+    similar: all.filter((g) => g.match_kind === "similar").length,
   };
 
   return (
@@ -58,43 +78,51 @@ export function Duplicates() {
         <div className="flex flex-col gap-1">
           <h1 className="text-[22px] font-semibold tracking-tight">Duplicados</h1>
           <p className="text-muted">
-            {formatCount(session.summary.duplicate_groups)} grupos · {formatCount(session.summary.redundant_files)} copias
-            sobrantes · <span className="text-accent">{formatBytes(session.summary.reclaimable_bytes)} recuperables</span>
+            {formatCount(session.summary.exact_groups)} grupos exactos
+            {session.summary.similar_searched && ` · ${formatCount(session.summary.similar_groups)} de videos similares`} ·{" "}
+            <span className="text-accent">{formatBytes(session.summary.reclaimable_bytes)} recuperables</span>
           </p>
         </div>
-        <div role="tablist" className="flex gap-1 rounded-lg border border-line bg-panel p-1">
-          {(["all", "image", "video"] as Filter[]).map((f) => (
-            <button
-              key={f}
-              role="tab"
-              aria-selected={filter === f}
-              onClick={() => setFilter(f)}
-              className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium ${
-                filter === f ? "bg-control-hover text-fg" : "text-muted hover:text-fg"
-              }`}
-            >
-              {{ all: "Todos", image: "Fotos", video: "Videos" }[f]} · {counts[f]}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          {session.summary.similar_searched && (
+            <Segmented
+              value={matchFilter}
+              onChange={setMatchFilter}
+              options={[
+                ["all", `Todos · ${matchCounts.all}`],
+                ["exact", `Exactos · ${matchCounts.exact}`],
+                ["similar", `Similares · ${matchCounts.similar}`],
+              ]}
+            />
+          )}
+          <Segmented
+            value={kindFilter}
+            onChange={setKindFilter}
+            options={[
+              ["all", `Todo · ${kindCounts.all}`],
+              ["image", `Fotos · ${kindCounts.image}`],
+              ["video", `Videos · ${kindCounts.video}`],
+            ]}
+          />
         </div>
       </header>
 
       <div className="flex min-h-0 grow gap-4 px-9">
         <aside aria-label="Grupos" className="card w-[320px] shrink-0 overflow-auto p-1.5">
           {groups.map((g) => (
-            <GroupRow key={g.hash} group={g} active={g === group} onClick={() => setCurrent(g.hash)} />
+            <GroupRow key={g.id} group={g} active={g === group} onClick={() => setCurrent(g.id)} />
           ))}
           {groups.length === 0 && <p className="p-4 text-center text-muted">Ningún grupo con este filtro.</p>}
         </aside>
         <section className="card min-w-0 grow overflow-auto">
           {group && (
             <GroupDetail
-              key={group.hash}
+              key={group.id}
               group={group}
               root={session.summary.root}
               position={`${index + 1} de ${groups.length}`}
-              onPrev={index > 0 ? () => setCurrent(groups[index - 1].hash) : undefined}
-              onNext={index < groups.length - 1 ? () => setCurrent(groups[index + 1].hash) : undefined}
+              onPrev={index > 0 ? () => setCurrent(groups[index - 1].id) : undefined}
+              onNext={index < groups.length - 1 ? () => setCurrent(groups[index + 1].id) : undefined}
             />
           )}
         </section>
@@ -135,12 +163,33 @@ export function Duplicates() {
   );
 }
 
+function Segmented<T extends string>(props: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+  return (
+    <div role="tablist" className="flex gap-1 rounded-lg border border-line bg-panel p-1">
+      {props.options.map(([value, label]) => (
+        <button
+          key={value}
+          role="tab"
+          aria-selected={props.value === value}
+          onClick={() => props.onChange(value)}
+          className={`h-7 cursor-pointer rounded-md px-3 text-xs font-medium ${
+            props.value === value ? "bg-control-hover text-fg" : "text-muted hover:text-fg"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function GroupRow({ group, active, onClick }: { group: DupGroup; active: boolean; onClick: () => void }) {
   const selection = useStore((s) => s.selection);
-  const suggested = useStore((s) => s.suggested);
-  const keeper = group.files.find((f) => !suggested.has(f.path)) ?? group.files[0];
+  const keepers = useStore((s) => s.keepers);
+  const keeper = group.files.find((f) => keepers.has(f.path)) ?? group.files[0];
   const marked = group.files.filter((f) => selection.has(f.path)).length;
   const Icon = group.kind === "video" ? FileVideo : FileImage;
+  const similar = group.match_kind === "similar";
 
   return (
     <button
@@ -152,8 +201,9 @@ function GroupRow({ group, active, onClick }: { group: DupGroup; active: boolean
       <Icon size={16} className={active ? "shrink-0 text-accent" : "shrink-0 text-dim"} />
       <div className="flex min-w-0 grow flex-col">
         <span className="truncate font-medium">{fileName(keeper.path)}</span>
-        <span className="text-xs text-dim">
-          {group.files.length} copias · {formatBytes(group.size)} c/u
+        <span className="flex items-center gap-1.5 text-xs text-dim">
+          {similar && <span className="rounded bg-[#2a2440] px-1.5 text-[10px] font-semibold text-[#c4b5fd]">SIMILAR</span>}
+          {similar ? `${group.files.length} versiones` : `${group.files.length} copias · ${formatBytes(group.size)} c/u`}
         </span>
       </div>
       <div className="flex shrink-0 flex-col items-end">
@@ -174,10 +224,17 @@ interface DetailProps {
 
 function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
   const selection = useStore((s) => s.selection);
-  const suggested = useStore((s) => s.suggested);
+  const keepers = useStore((s) => s.keepers);
   const setSelection = useStore((s) => s.setSelection);
   const toggleSelected = useStore((s) => s.toggleSelected);
   const showToast = useStore((s) => s.showToast);
+  const similar = group.match_kind === "similar";
+
+  // Best values in the group, highlighted on each card.
+  const best = {
+    pixels: Math.max(...group.files.map((f) => (f.video ? f.video.width * f.video.height : 0))),
+    bitrate: Math.max(...group.files.map((f) => f.video?.bitrate ?? 0)),
+  };
 
   const toggle = (f: FileEntry) => {
     const wouldMarkAll = !selection.has(f.path) && group.files.every((x) => x.path === f.path || selection.has(x.path));
@@ -190,7 +247,7 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
 
   const keepRecommended = () => {
     const next = new Set(selection);
-    group.files.forEach((f) => (suggested.has(f.path) ? next.add(f.path) : next.delete(f.path)));
+    group.files.forEach((f) => (keepers.has(f.path) ? next.delete(f.path) : next.add(f.path)));
     setSelection(next);
   };
   const unmarkGroup = () => {
@@ -205,10 +262,16 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
         <div className="mr-auto flex flex-col">
           <span className="label">Grupo {position}</span>
           <span className="text-muted">
-            {group.files.length} copias idénticas de {formatBytes(group.size)} ·{" "}
-            <span className="font-mono text-xs" title={group.hash}>
-              BLAKE3 {group.hash.slice(0, 12)}…
-            </span>
+            {similar ? (
+              `${group.files.length} versiones del mismo video`
+            ) : (
+              <>
+                {group.files.length} copias idénticas de {formatBytes(group.size)} ·{" "}
+                <span className="font-mono text-xs" title={group.id}>
+                  BLAKE3 {group.id.slice(0, 12)}…
+                </span>
+              </>
+            )}
           </span>
         </div>
         <button className="btn h-8 text-xs" onClick={keepRecommended}>
@@ -225,15 +288,30 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
         </button>
       </div>
 
+      {similar && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#3b3360] bg-[#1a1726] p-3 text-[#ddd6fe]">
+          <Eye size={16} className="mt-px shrink-0 text-[#c4b5fd]" />
+          <span className="text-xs">
+            Contenido parecido, no idéntico (recomprimido, otra resolución o recortado). Reprodúcelos antes de borrar: la
+            auto-selección nunca marca estos grupos.
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
         {group.files.map((f) => {
           const marked = selection.has(f.path);
-          const recommended = !suggested.has(f.path);
+          const recommended = keepers.has(f.path);
+          const v = f.video;
           return (
             <article
               key={f.path}
               className={`flex flex-col overflow-hidden rounded-lg border ${
-                marked ? "border-danger-line bg-danger-bg" : recommended ? "border-accent-line bg-panel-2" : "border-line-2 bg-panel-2"
+                marked
+                  ? "border-danger-line bg-danger-bg"
+                  : recommended
+                    ? "border-accent-line bg-panel-2"
+                    : "border-line-2 bg-panel-2"
               }`}
             >
               <div className="relative h-56 bg-[#0b0e10]">
@@ -250,13 +328,26 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
                   {relativeTo(root, dirName(f.path)) || "(raíz)"}
                 </span>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                  <dt className="text-dim">Tamaño</dt>
-                  <dd>{formatBytes(f.size)}</dd>
-                  <dt className="text-dim">Modificado</dt>
-                  <dd>{formatMtime(f.mtime)}</dd>
+                  <Meta label="Tamaño">{formatBytes(f.size)}</Meta>
+                  {v && (
+                    <>
+                      <Meta label="Resolución" best={similar && v.width * v.height === best.pixels}>
+                        {v.width}×{v.height}
+                      </Meta>
+                      <Meta label="Bitrate" best={similar && v.bitrate === best.bitrate}>
+                        {formatBitrate(v.bitrate)}
+                      </Meta>
+                      <Meta label="Duración">{formatClock(v.duration_ms)}</Meta>
+                      <Meta label="Códec">{v.codec.toUpperCase() || "—"}</Meta>
+                    </>
+                  )}
+                  <Meta label="Modificado">{formatMtime(f.mtime)}</Meta>
                 </dl>
                 <div className="mt-1 flex gap-2">
-                  <button className={`btn h-8 grow text-xs ${marked ? "" : "border-danger-line text-danger"}`} onClick={() => toggle(f)}>
+                  <button
+                    className={`btn h-8 grow text-xs ${marked ? "" : "border-danger-line text-danger"}`}
+                    onClick={() => toggle(f)}
+                  >
                     {marked ? (
                       <>
                         <Undo2 size={14} /> Conservar
@@ -282,6 +373,15 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
         })}
       </div>
     </div>
+  );
+}
+
+function Meta({ label, best, children }: { label: string; best?: boolean; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-dim">{label}</dt>
+      <dd className={best ? "font-semibold text-accent" : ""}>{children}</dd>
+    </>
   );
 }
 
@@ -340,7 +440,7 @@ function ConfirmQuarantine(props: { root: string; count: number; bytes: number; 
   );
 }
 
-function Empty({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
+function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center">
       <h1 className="text-lg font-semibold">{title}</h1>

@@ -52,8 +52,8 @@ export function Sidebar() {
       <ScanTask />
       <div className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] text-dim">
         <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-        <span>Fase 1 · duplicados exactos</span>
-        <span className="ml-auto">v0.1</span>
+        <span>Fase 2 · videos similares</span>
+        <span className="ml-auto">v0.2</span>
       </div>
     </nav>
   );

@@ -36,7 +36,9 @@ export function Home() {
               {formatBytes(summary.reclaimable_bytes)}
             </span>
             <span className="text-muted">
-              {formatCount(summary.duplicate_groups)} grupos · {formatCount(summary.redundant_files)} copias
+              {formatCount(summary.exact_groups)} exactos
+              {summary.similar_searched && ` · ${formatCount(summary.similar_groups)} similares`} ·{" "}
+              {formatCount(summary.redundant_files)} copias
             </span>
             {summary.duplicate_groups > 0 && (
               <button

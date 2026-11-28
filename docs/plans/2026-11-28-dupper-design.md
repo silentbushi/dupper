@@ -116,7 +116,15 @@ dupper/
 ### 4.2 Casi-duplicados (redimensionadas, recomprimidas, distinto formato)
 
 - **Imágenes**: perceptual hash (pHash/dHash de 64 bits, crate `image_hasher`), búsqueda por distancia de Hamming con **BK-tree**. Umbral configurable (p. ej. ≤ 6 bits = "muy similar").
-- **Videos**: `ffprobe` para duración/resolución; extraer N frames (p. ej. al 10 %, 20 %, …, 90 %) y calcular pHash de cada uno; comparar secuencias con tolerancia de duración (±1 s). Detecta el mismo video re-codificado o en otra resolución.
+- **Videos** (implementado, `dupper-media` + `dupper-dedup::similar`): `ffprobe` para resolución/duración/bitrate/códec; 9 fotogramas al 10 %…90 % (una llamada a `ffmpeg` por fotograma, 32×32 gris) y pHash DCT de 64 bits por fotograma; fotogramas planos/negros se ignoran.
+  - Criterio, calibrado con la biblioteca real del NAS (1,918 videos): re-subidas = 0, recompresiones/cambios de resolución = 0–8 (10.4 en un clip de 27 min), generaciones de IA distintas a partir de la misma imagen = 11.8–17, videos sin relación = 24–38.
+    - Duración ±max(1 s, 2 %), ≥ 5 fotogramas comparables, ≥ 75 % con distancia ≤ 18.
+    - Media de los fotogramas coincidentes ≤ 11; **≤ 6 en clips de menos de 15 s** (las generaciones de IA se parecen mucho entre sí).
+    - Sin encadenamiento: un video entra a un grupo solo si coincide con todos sus miembros (pares más cercanos primero).
+  - Primera calibración (media ≤ 15, unión simple) produjo grupos encadenados de 9 y 11 clips de IA; con los valores actuales: 58 grupos similares, el mayor de 5, 1.35 GiB recuperables.
+  - Los videos conectados (similares o copias exactas) forman un solo grupo; queda "exacto" si es exactamente un grupo exacto, "similar" si mezcla codificaciones. Cada archivo aparece una sola vez.
+  - Los grupos similares nunca se auto-seleccionan; las reglas solo deciden cuál se recomienda conservar (mayor resolución → mayor bitrate → …).
+  - Coste medido en el NAS: primera pasada 14 min para 1,918 videos (12 hilos), segunda 7 s gracias a la caché (tabla `videos`, versionada con `FINGERPRINT_VERSION`). Pendiente: acelerar la primera pasada (decodificación NVDEC, menos fotogramas en videos largos).
 - Opcional fase posterior (solo PC): embeddings CLIP en GPU para "fotos similares" (ráfagas, recortes).
 - Con miles de archivos, comparar todos contra todos (XOR de u64) cuesta milisegundos; el BK-tree es opcional.
 

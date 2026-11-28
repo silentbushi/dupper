@@ -15,6 +15,7 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
   const [rules, setRules] = useState<RuleSetting[]>(prefs.rules);
   const [folders, setFolders] = useState<string[]>(prefs.preferredFolders);
   const [preview, setPreview] = useState<string[]>([]);
+  const similarCount = session?.summary.similar_groups ?? 0;
 
   useEffect(() => {
     let stale = false;
@@ -158,8 +159,9 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col gap-1 text-xs">
           <span className="font-semibold">Solo duplicados exactos</span>
           <span>
-            Las copias son idénticas byte a byte, así que conservar cualquiera no pierde información. Los casi
-            duplicados (fase 2) siempre requerirán revisión manual.
+            Las copias son idénticas byte a byte, así que conservar cualquiera no pierde información.
+            {similarCount > 0 &&
+              ` Los ${formatCount(similarCount)} grupos de videos similares no se tocan: revísalos uno por uno (el orden de estas reglas decide cuál se recomienda conservar).`}
           </span>
         </div>
       </div>

@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 use serde::Serialize;
 use walkdir::WalkDir;
 
-use crate::{Error, MediaKind, Result};
+use crate::{Error, MediaKind, Result, VideoMeta};
 
 /// Quarantine folder Dupper moves deleted files into; never scanned.
 pub const QUARANTINE_DIR: &str = ".dupper-trash";
@@ -54,6 +54,9 @@ pub struct FileEntry {
     /// Modification time in nanoseconds since the Unix epoch (0 if unavailable).
     pub mtime: i64,
     pub kind: MediaKind,
+    /// Filled in by video analysis; `None` right after scanning.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video: Option<VideoMeta>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,6 +133,7 @@ pub fn scan(
             size: meta.len(),
             mtime,
             kind,
+            video: None,
         };
         on_file(&file);
         out.files.push(file);

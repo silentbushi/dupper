@@ -6,13 +6,17 @@ use std::path::{Path, PathBuf};
 use dupper_core::FileEntry;
 use serde::{Deserialize, Serialize};
 
-use crate::DupGroup;
+use crate::{DupGroup, MatchKind};
 
 /// A keep-preference. Rules are applied in order; the first one that tells two files
 /// apart decides. Final tie-break: path order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "rule", rename_all = "snake_case")]
 pub enum Rule {
+    /// Prefer the most pixels (videos with known metadata; neutral otherwise).
+    HighestResolution,
+    /// Prefer the highest bitrate (videos with known metadata; neutral otherwise).
+    HighestBitrate,
     /// Prefer files under any of these folders.
     PreferredFolders { folders: Vec<PathBuf> },
     /// Prefer human names (`shakira.mp4`) over hash/ID/timestamp names, copy suffixes
@@ -28,6 +32,8 @@ impl Rule {
     /// Lower is better.
     fn key(&self, f: &FileEntry) -> i64 {
         match self {
+            Rule::HighestResolution => -(f.video.as_ref().map_or(0, |v| v.pixels()) as i64),
+            Rule::HighestBitrate => -(f.video.as_ref().map_or(0, |v| v.bitrate) as i64),
             Rule::PreferredFolders { folders } => {
                 i64::from(!folders.iter().any(|d| is_under(&f.path, d)))
             }
@@ -54,10 +60,20 @@ pub fn choose_keeper(files: &[FileEntry], rules: &[Rule]) -> usize {
         .unwrap_or(0)
 }
 
-/// Every file except each group's keeper.
+/// The file each group should keep according to `rules`.
+pub fn keepers(groups: &[DupGroup], rules: &[Rule]) -> Vec<PathBuf> {
+    groups
+        .iter()
+        .map(|g| g.files[choose_keeper(&g.files, rules)].path.clone())
+        .collect()
+}
+
+/// Every file except the keeper, in exact groups only: similar groups always need a
+/// person to look at them before anything is deleted.
 pub fn auto_select(groups: &[DupGroup], rules: &[Rule]) -> Vec<PathBuf> {
     groups
         .iter()
+        .filter(|g| g.match_kind == MatchKind::Exact)
         .flat_map(|g| {
             let keep = choose_keeper(&g.files, rules);
             g.files
@@ -212,6 +228,7 @@ mod tests {
             size: 1,
             mtime,
             kind: MediaKind::Video,
+            video: None,
         }
     }
 
@@ -313,13 +330,46 @@ mod tests {
     }
 
     fn group(paths: &[&str]) -> DupGroup {
-        DupGroup {
-            hash: String::new(),
-            size: 1,
-            kind: MediaKind::Video,
-            reclaimable_bytes: paths.len() as u64 - 1,
-            files: paths.iter().map(|p| f(p, 0)).collect(),
+        DupGroup::new(
+            String::new(),
+            MatchKind::Exact,
+            paths.iter().map(|p| f(p, 0)).collect(),
+        )
+    }
+
+    fn with_video(path: &str, width: u32, height: u32, bitrate: u64) -> FileEntry {
+        FileEntry {
+            video: Some(dupper_core::VideoMeta {
+                width,
+                height,
+                bitrate,
+                ..Default::default()
+            }),
+            ..f(path, 0)
         }
+    }
+
+    #[test]
+    fn resolution_then_bitrate() {
+        let files = vec![
+            with_video("720p.mp4", 720, 1280, 9_000_000),
+            with_video("1080p-low.mp4", 1080, 1920, 2_000_000),
+            with_video("1080p-high.mp4", 1080, 1920, 5_000_000),
+        ];
+        let rules = [Rule::HighestResolution, Rule::HighestBitrate];
+        assert_eq!(choose_keeper(&files, &rules), 2);
+        assert_eq!(choose_keeper(&files, &[Rule::HighestBitrate]), 0);
+    }
+
+    #[test]
+    fn similar_groups_are_never_auto_selected() {
+        let mut similar = group(&["a.mp4", "b.mp4"]);
+        similar.match_kind = MatchKind::Similar;
+        let groups = vec![similar, group(&["x.jpg", "y.jpg"])];
+
+        let picked = auto_select(&groups, &[Rule::DescriptiveName]);
+        assert_eq!(picked, vec![PathBuf::from("y.jpg")]);
+        assert_eq!(keepers(&groups, &[Rule::DescriptiveName]).len(), 2);
     }
 
     #[test]

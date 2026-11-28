@@ -8,9 +8,9 @@ export interface RuleSetting {
 }
 
 export const RULE_INFO: Record<RuleId, { title: string; description: string; available: boolean }> = {
-  resolution: { title: "Mayor resolución", description: "Disponible en la fase 2 (lectura de metadatos)", available: false },
-  bitrate: { title: "Mayor bitrate", description: "Disponible en la fase 2 (solo videos)", available: false },
-  exif: { title: "Tiene EXIF", description: "Disponible en la fase 2", available: false },
+  resolution: { title: "Mayor resolución", description: "Videos: conserva el de más píxeles (fotos en la fase 2b)", available: true },
+  bitrate: { title: "Mayor bitrate", description: "Videos: mejor calidad de codificación", available: true },
+  exif: { title: "Tiene EXIF", description: "Disponible en la fase 2b (fotos)", available: false },
   preferred: { title: "Carpeta preferida", description: "Conserva lo que esté en tus carpetas preferidas", available: true },
   name: {
     title: "Nombre descriptivo",
@@ -22,8 +22,8 @@ export const RULE_INFO: Record<RuleId, { title: string; description: string; ava
 };
 
 export const DEFAULT_RULES: RuleSetting[] = [
-  { id: "resolution", enabled: false },
-  { id: "bitrate", enabled: false },
+  { id: "resolution", enabled: true },
+  { id: "bitrate", enabled: true },
   { id: "exif", enabled: false },
   { id: "preferred", enabled: true },
   { id: "name", enabled: true },
@@ -37,6 +37,12 @@ export function toBackendRules(settings: RuleSetting[], preferredFolders: string
   for (const s of settings) {
     if (!s.enabled || !RULE_INFO[s.id].available) continue;
     switch (s.id) {
+      case "resolution":
+        out.push({ rule: "highest_resolution" });
+        break;
+      case "bitrate":
+        out.push({ rule: "highest_bitrate" });
+        break;
       case "preferred":
         if (preferredFolders.length > 0) out.push({ rule: "preferred_folders", folders: preferredFolders });
         break;

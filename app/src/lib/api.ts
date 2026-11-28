@@ -4,18 +4,33 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type MediaKind = "image" | "video";
 
+export interface VideoMeta {
+  width: number;
+  height: number;
+  duration_ms: number;
+  /** Bits per second. */
+  bitrate: number;
+  codec: string;
+}
+
 export interface FileEntry {
   path: string;
   size: number;
   /** Nanoseconds since the Unix epoch (lossy as a JS number; display only). */
   mtime: number;
   kind: MediaKind;
+  video?: VideoMeta;
 }
 
+export type MatchKind = "exact" | "similar";
+
 export interface DupGroup {
-  hash: string;
-  size: number;
+  /** BLAKE3 hex for exact groups. */
+  id: string;
+  match_kind: MatchKind;
   kind: MediaKind;
+  /** Largest file in the group. */
+  size: number;
   reclaimable_bytes: number;
   files: FileEntry[];
 }
@@ -33,6 +48,9 @@ export interface Summary {
   videos: number;
   bytes_scanned: number;
   duplicate_groups: number;
+  exact_groups: number;
+  similar_groups: number;
+  similar_searched: boolean;
   redundant_files: number;
   reclaimable_bytes: number;
   cache_hits: number;
@@ -48,7 +66,7 @@ export interface Session {
   groups: DupGroup[];
 }
 
-export type Stage = "listing" | "partial_hash" | "full_hash";
+export type Stage = "listing" | "partial_hash" | "full_hash" | "video_fingerprint";
 
 export interface Progress {
   stage: Stage;
@@ -63,6 +81,8 @@ export interface ScanFailed {
 }
 
 export type Rule =
+  | { rule: "highest_resolution" }
+  | { rule: "highest_bitrate" }
   | { rule: "preferred_folders"; folders: string[] }
   | { rule: "descriptive_name" }
   | { rule: "oldest" }
@@ -86,14 +106,21 @@ export interface Operation {
   bytes: number;
 }
 
+export interface Capabilities {
+  ffmpeg: boolean;
+}
+
 export const api = {
+  capabilities: () => invoke<Capabilities>("capabilities"),
   checkFolder: (path: string) =>
     invoke<{ exists: boolean; network: boolean }>("check_folder", { path }),
-  startScan: (root: string, images: boolean, videos: boolean) =>
-    invoke<void>("start_scan", { root, images, videos }),
+  startScan: (root: string, images: boolean, videos: boolean, similar: boolean) =>
+    invoke<void>("start_scan", { root, images, videos, similar }),
   cancelScan: () => invoke<void>("cancel_scan"),
   getSession: () => invoke<Session | null>("get_session"),
+  /** Deletions for exact groups only; similar groups need manual review. */
   autoSelect: (rules: Rule[]) => invoke<string[]>("auto_select", { rules }),
+  keepers: (rules: Rule[]) => invoke<string[]>("keepers", { rules }),
   quarantine: (paths: string[]) => invoke<OpOutcome>("quarantine", { paths }),
   listOperations: () => invoke<Operation[]>("list_operations"),
   undoOperation: (id: number) => invoke<OpOutcome>("undo_operation", { id }),

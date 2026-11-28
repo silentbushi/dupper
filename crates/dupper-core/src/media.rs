@@ -34,6 +34,30 @@ impl MediaKind {
     }
 }
 
+/// Technical metadata of a video's main stream.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoMeta {
+    pub width: u32,
+    pub height: u32,
+    pub duration_ms: u64,
+    /// Bits per second (stream bitrate, or the container's when unknown).
+    pub bitrate: u64,
+    pub codec: String,
+}
+
+impl VideoMeta {
+    pub fn pixels(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
+}
+
+/// Perceptual fingerprint of a video: one 64-bit pHash per sampled frame, `None` for
+/// frames too flat (black, single colour) to compare meaningfully.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VideoFingerprint {
+    pub frames: Vec<Option<u64>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

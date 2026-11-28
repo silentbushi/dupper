@@ -8,12 +8,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use dupper_core::{HashCache, MediaKind, ScanError, ScanOptions, scan, storage};
-use dupper_dedup::{DupGroup, ExactStats, ProgressEvent, Stage, find_exact};
+use dupper_dedup::{
+    DupGroup, ExactStats, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_videos,
+};
+use dupper_media::{Ffmpeg, analyze_videos};
 use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyle};
 use serde::Serialize;
 
 /// Bumped whenever the JSON report layout changes incompatibly.
-const REPORT_FORMAT_VERSION: u32 = 2;
+const REPORT_FORMAT_VERSION: u32 = 3;
 const TOP_GROUPS_SHOWN: usize = 10;
 
 #[derive(Parser)]
@@ -57,6 +60,10 @@ struct ScanArgs {
     /// No usar ni actualizar la caché de hashes
     #[arg(long)]
     no_cache: bool,
+
+    /// Busca también videos casi iguales (recomprimidos, otra resolución). Requiere FFmpeg
+    #[arg(long)]
+    similar: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -85,6 +92,8 @@ struct Summary {
     videos: usize,
     bytes_scanned: u64,
     duplicate_groups: usize,
+    exact_groups: usize,
+    similar_groups: usize,
     /// Copies that could be removed while keeping one file per group.
     redundant_files: usize,
     reclaimable_bytes: u64,
@@ -106,6 +115,13 @@ fn run_scan(args: ScanArgs) -> Result<()> {
         bail!("No es una carpeta accesible: {}", root.display());
     }
     let network = storage::is_network_path(&root);
+    let ffmpeg = if args.similar {
+        Some(Ffmpeg::locate().context(
+            "--similar necesita FFmpeg: instálalo (winget install Gyan.FFmpeg) o define DUPPER_FFMPEG_DIR",
+        )?)
+    } else {
+        None
+    };
     let threads = args
         .threads
         .unwrap_or_else(|| storage::default_io_threads(&root));
@@ -147,7 +163,7 @@ fn run_scan(args: ScanArgs) -> Result<()> {
     );
     spinner.enable_steady_tick(Duration::from_millis(100));
     let no_cancel = AtomicBool::new(false);
-    let scanned = scan(&root, &opts, &no_cancel, |_| spinner.inc(1))?;
+    let mut scanned = scan(&root, &opts, &no_cancel, |_| spinner.inc(1))?;
     spinner.finish_and_clear();
 
     let images = scanned
@@ -175,24 +191,47 @@ fn run_scan(args: ScanArgs) -> Result<()> {
         ProgressEvent::FileDone { .. } => bar.read().unwrap().inc(1),
     };
     let result = find_exact(&scanned.files, cache.as_mut(), &pool, &no_cancel, &progress)?;
+    let mut errors = scanned.errors;
+    errors.extend(result.errors);
+    let mut groups = result.groups;
+
+    if let Some(ff) = &ffmpeg {
+        let video_pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(storage::default_video_threads(&root))
+            .build()?;
+        let analysis = analyze_videos(
+            &mut scanned.files,
+            ff,
+            cache.as_mut(),
+            &video_pool,
+            &no_cancel,
+            &progress,
+        )?;
+        errors.extend(analysis.errors);
+        groups = merge_similar_videos(&scanned.files, &analysis.fingerprints, groups);
+    }
     bar.read().unwrap().finish_and_clear();
     let elapsed = started.elapsed();
 
-    let mut errors = scanned.errors;
-    errors.extend(result.errors);
+    let similar_groups = groups
+        .iter()
+        .filter(|g| g.match_kind == MatchKind::Similar)
+        .count();
     let summary = Summary {
         files_scanned: scanned.files.len(),
         images,
         videos,
         bytes_scanned,
-        duplicate_groups: result.groups.len(),
-        redundant_files: result.groups.iter().map(|g| g.files.len() - 1).sum(),
-        reclaimable_bytes: result.groups.iter().map(|g| g.reclaimable_bytes).sum(),
+        duplicate_groups: groups.len(),
+        exact_groups: groups.len() - similar_groups,
+        similar_groups,
+        redundant_files: groups.iter().map(|g| g.files.len() - 1).sum(),
+        reclaimable_bytes: groups.iter().map(|g| g.reclaimable_bytes).sum(),
         errors: errors.len(),
         pipeline: result.stats,
     };
 
-    print_summary(&summary, &result.groups, &errors, elapsed);
+    print_summary(&summary, &groups, &errors, elapsed);
 
     if let Some(out) = &args.out {
         let report = Report {
@@ -202,14 +241,14 @@ fn run_scan(args: ScanArgs) -> Result<()> {
             generated_at_unix: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
             elapsed_ms: elapsed.as_millis() as u64,
             summary,
-            groups: &result.groups,
+            groups: &groups,
             errors: &errors,
         };
         let file =
             File::create(out).with_context(|| format!("No se pudo crear {}", out.display()))?;
         serde_json::to_writer_pretty(BufWriter::new(file), &report)?;
         println!("\nReporte guardado en {}", out.display());
-    } else if !result.groups.is_empty() {
+    } else if !groups.is_empty() {
         println!("\nUsa --out reporte.json para guardar la lista completa.");
     }
     Ok(())
@@ -219,6 +258,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
     let label = match stage {
         Stage::PartialHash => "Hash parcial",
         Stage::FullHash => "Hash completo",
+        Stage::VideoFingerprint => "Huella de video",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(
@@ -231,8 +271,9 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
 
 fn print_summary(s: &Summary, groups: &[DupGroup], errors: &[ScanError], elapsed: Duration) {
     println!(
-        "✓ Duplicados exactos: {} grupos · {} copias sobrantes · {} recuperables",
-        HumanCount(s.duplicate_groups as u64),
+        "✓ Duplicados: {} grupos exactos · {} grupos de videos similares · {} copias sobrantes · {} recuperables",
+        HumanCount(s.exact_groups as u64),
+        HumanCount(s.similar_groups as u64),
         HumanCount(s.redundant_files as u64),
         HumanBytes(s.reclaimable_bytes)
     );
@@ -250,14 +291,26 @@ fn print_summary(s: &Summary, groups: &[DupGroup], errors: &[ScanError], elapsed
                 MediaKind::Image => "foto",
                 MediaKind::Video => "video",
             };
+            let what = match g.match_kind {
+                MatchKind::Exact => "copias idénticas",
+                MatchKind::Similar => "versiones similares",
+            };
             println!(
-                "  {:>10} recuperables · {} copias de {} ({kind})",
+                "  {:>10} recuperables · {} {what} ({kind})",
                 HumanBytes(g.reclaimable_bytes).to_string(),
                 g.files.len(),
-                HumanBytes(g.size)
             );
             for f in &g.files {
-                println!("      {}", f.path.display());
+                let detail = f.video.as_ref().map_or(String::new(), |v| {
+                    format!(
+                        "  [{}x{} · {} kb/s · {}]",
+                        v.width,
+                        v.height,
+                        v.bitrate / 1000,
+                        HumanBytes(f.size)
+                    )
+                });
+                println!("      {}{detail}", f.path.display());
             }
         }
         if groups.len() > TOP_GROUPS_SHOWN {

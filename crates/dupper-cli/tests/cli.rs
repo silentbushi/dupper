@@ -27,7 +27,7 @@ fn scan_writes_json_report() {
 
     let json: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&report).unwrap()).unwrap();
-    assert_eq!(json["format_version"], 2);
+    assert_eq!(json["format_version"], 3);
     assert_eq!(json["summary"]["files_scanned"], 3);
     assert_eq!(json["summary"]["duplicate_groups"], 1);
     assert_eq!(json["summary"]["reclaimable_bytes"], 10);

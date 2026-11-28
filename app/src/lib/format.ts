@@ -24,6 +24,20 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** Media length as m:ss or h:mm:ss. */
+export function formatClock(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+export function formatBitrate(bps: number): string {
+  if (bps <= 0) return "—";
+  return bps >= 1e6 ? `${decimal.format(bps / 1e6)} Mb/s` : `${Math.round(bps / 1e3)} kb/s`;
+}
+
 const dateTime = new Intl.DateTimeFormat("es-MX", {
   day: "numeric",
   month: "short",

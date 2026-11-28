@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 import { startScan } from "../lib/actions";
 import { api, type Stage } from "../lib/api";
 import { formatBytes, formatCount, formatDuration } from "../lib/format";
-import { STAGE_LABEL, STAGE_ORDER, stageFraction } from "../lib/stages";
+import { STAGE_LABEL, stageFraction, stageOrder } from "../lib/stages";
 import { type ScanRun, useStore } from "../store";
 
 export function Scan() {
   const recents = useStore((s) => s.prefs.recents);
+  const scanSimilar = useStore((s) => s.prefs.scanSimilar);
+  const updatePrefs = useStore((s) => s.updatePrefs);
+  const ffmpeg = useStore((s) => s.caps?.ffmpeg ?? false);
   const scan = useStore((s) => s.scan);
   const running = scan?.status === "running";
   const [root, setRoot] = useState(scan?.root ?? recents[0] ?? "");
@@ -94,8 +97,26 @@ export function Scan() {
             <legend className="label mb-2">Qué buscar</legend>
             <div className="grid grid-cols-2 gap-2">
               <Option checked onChange={() => {}} disabled label="Exactos" hint="BLAKE3" />
-              <Option checked={false} onChange={() => {}} disabled label="Similares" hint="Fase 2" />
+              <Option
+                checked={scanSimilar && ffmpeg && videos}
+                onChange={(v) => updatePrefs({ scanSimilar: v })}
+                disabled={!ffmpeg || !videos}
+                label="Similares"
+                hint={ffmpeg ? "Videos · pHash" : "Requiere FFmpeg"}
+              />
             </div>
+            {scanSimilar && ffmpeg && videos && (
+              <p className="text-xs text-dim">
+                Encuentra el mismo video recomprimido o en otra resolución. La primera vez analiza cada video (≈1–2 s
+                c/u); después usa la caché.
+              </p>
+            )}
+            {!ffmpeg && (
+              <p className="text-xs text-dim">
+                Para buscar videos similares instala FFmpeg (<span className="font-mono">winget install Gyan.FFmpeg</span>)
+                y reinicia Dupper.
+              </p>
+            )}
           </fieldset>
 
           <button type="submit" className="btn btn-primary h-11 text-sm" disabled={!canStart}>
@@ -175,8 +196,9 @@ function ProgressPanel({ scan }: { scan: ScanRun | null }) {
   }
 
   const p = scan.progress;
+  const stages = stageOrder(scan.similar);
   const current: Stage = p?.stage ?? "listing";
-  const currentIndex = STAGE_ORDER.indexOf(current);
+  const currentIndex = stages.indexOf(current);
   const finished = scan.status === "done";
   const stageSeconds = Math.max(0.001, (Date.now() - scan.stageStartedAt) / 1000);
   const filesPerSec = p ? p.done / stageSeconds : 0;
@@ -200,8 +222,8 @@ function ProgressPanel({ scan }: { scan: ScanRun | null }) {
         )}
       </div>
 
-      <ol className="grid grid-cols-4 gap-2">
-        {STAGE_ORDER.map((stage, i) => {
+      <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${stages.length + 1}, minmax(0, 1fr))` }}>
+        {stages.map((stage, i) => {
           const done = finished || i < currentIndex;
           const active = running && i === currentIndex;
           return (
@@ -245,7 +267,10 @@ function ProgressPanel({ scan }: { scan: ScanRun | null }) {
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-px overflow-hidden rounded-lg border border-line bg-line">
             <Metric label="Archivos" value={formatCount(session.summary.files_scanned)} />
-            <Metric label="Grupos" value={formatCount(session.summary.duplicate_groups)} accent />
+            <Metric label="Exactos" value={formatCount(session.summary.exact_groups)} accent />
+            {session.summary.similar_searched && (
+              <Metric label="Similares" value={formatCount(session.summary.similar_groups)} accent />
+            )}
             <Metric label="Recuperable" value={formatBytes(session.summary.reclaimable_bytes)} accent />
             <Metric label="Duración" value={formatDuration(session.summary.elapsed_ms)} />
           </div>

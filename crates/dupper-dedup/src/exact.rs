@@ -3,34 +3,66 @@ use std::hash::Hash;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use dupper_core::hash::{self, partial_hash_cost};
-use dupper_core::{CachedHashes, Error, FileEntry, HashCache, MediaKind, ScanError};
+use dupper_core::{
+    CachedHashes, Error, FileEntry, HashCache, MediaKind, ProgressEvent, ScanError, Stage,
+};
 use rayon::prelude::*;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Stage {
-    PartialHash,
-    FullHash,
+pub enum MatchKind {
+    /// Byte-identical files: any copy can go without losing anything.
+    Exact,
+    /// Different files showing the same content (re-encodes, resizes): needs review.
+    Similar,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum ProgressEvent {
-    StageStarted { stage: Stage, files: usize },
-    FileDone { stage: Stage, bytes: u64 },
-}
-
-/// A set of files with byte-identical content.
+/// A set of files with the same content.
 #[derive(Debug, Clone, Serialize)]
 pub struct DupGroup {
-    /// BLAKE3 of the content, hex.
-    pub hash: String,
-    pub size: u64,
+    /// BLAKE3 hex for exact groups; a derived identifier for similar ones.
+    pub id: String,
+    pub match_kind: MatchKind,
     pub kind: MediaKind,
-    /// Space freed by keeping a single copy.
+    /// Largest file in the group (every file, for exact groups).
+    pub size: u64,
+    /// Space freed by keeping only the largest file.
     pub reclaimable_bytes: u64,
     /// Sorted by path.
     pub files: Vec<FileEntry>,
+}
+
+impl DupGroup {
+    pub fn new(id: String, match_kind: MatchKind, mut files: Vec<FileEntry>) -> Self {
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        let mut group = Self {
+            id,
+            match_kind,
+            kind: files[0].kind,
+            size: 0,
+            reclaimable_bytes: 0,
+            files,
+        };
+        group.refresh();
+        group
+    }
+
+    /// Recomputes the size totals, e.g. after files left the group.
+    pub fn refresh(&mut self) {
+        self.size = self.files.iter().map(|f| f.size).max().unwrap_or(0);
+        let total: u64 = self.files.iter().map(|f| f.size).sum();
+        self.reclaimable_bytes = total - self.size;
+    }
+}
+
+/// Largest reclaimable space first; path order breaks ties for a stable display.
+pub(crate) fn sort_groups(groups: &mut [DupGroup]) {
+    groups.sort_by(|a, b| {
+        b.reclaimable_bytes
+            .cmp(&a.reclaimable_bytes)
+            .then_with(|| a.files[0].path.cmp(&b.files[0].path))
+    });
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -200,23 +232,15 @@ pub fn find_exact(
     result.groups = by_content
         .into_iter()
         .filter(|(_, members)| members.len() > 1)
-        .map(|((size, full), members)| {
-            let mut files: Vec<FileEntry> = members.into_iter().cloned().collect();
-            files.sort_by(|a, b| a.path.cmp(&b.path));
-            DupGroup {
-                hash: hash::to_hex(&full),
-                size,
-                kind: files[0].kind,
-                reclaimable_bytes: size * (files.len() as u64 - 1),
-                files,
-            }
+        .map(|((_, full), members)| {
+            DupGroup::new(
+                hash::to_hex(&full),
+                MatchKind::Exact,
+                members.into_iter().cloned().collect(),
+            )
         })
         .collect();
-    result.groups.sort_by(|a, b| {
-        b.reclaimable_bytes
-            .cmp(&a.reclaimable_bytes)
-            .then_with(|| a.files[0].path.cmp(&b.files[0].path))
-    });
+    sort_groups(&mut result.groups);
 
     result.stats.cache_hits = cache_hits.into_inner();
     result.stats.bytes_read = bytes_read.into_inner();

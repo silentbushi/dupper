@@ -32,6 +32,19 @@ pub fn check_folder(path: PathBuf) -> FolderInfo {
     }
 }
 
+#[derive(Serialize)]
+pub struct Capabilities {
+    /// Similar-video search needs FFmpeg.
+    ffmpeg: bool,
+}
+
+#[tauri::command]
+pub fn capabilities(state: State<'_, AppState>) -> Capabilities {
+    Capabilities {
+        ffmpeg: state.ffmpeg.is_some(),
+    }
+}
+
 #[tauri::command]
 pub fn start_scan(
     app: AppHandle,
@@ -39,6 +52,7 @@ pub fn start_scan(
     root: PathBuf,
     images: bool,
     videos: bool,
+    similar: bool,
 ) -> CmdResult<()> {
     let root = std::path::absolute(&root).map_err(|e| e.to_string())?;
     if !root.is_dir() {
@@ -56,7 +70,14 @@ pub fn start_scan(
         return Err(e.to_string());
     }
     state.cancel.store(false, Ordering::SeqCst);
-    scan_job::spawn(app, root, ScanOptions { images, videos });
+    scan_job::spawn(
+        app,
+        scan_job::ScanRequest {
+            root,
+            opts: ScanOptions { images, videos },
+            similar: similar && videos,
+        },
+    );
     Ok(())
 }
 
@@ -80,13 +101,23 @@ pub fn get_session(state: State<'_, AppState>) -> CmdResult<Option<serde_json::V
         .map_err(|e| e.to_string())
 }
 
-/// Files to delete so each group keeps the best copy according to `rules`.
+/// Files to delete so each exact group keeps the best copy according to `rules`.
+/// Similar groups are left for manual review.
 #[tauri::command]
 pub fn auto_select(state: State<'_, AppState>, rules: Vec<Rule>) -> Vec<PathBuf> {
     let session = state.session.lock().unwrap();
     session
         .as_ref()
         .map_or_else(Vec::new, |s| dupper_dedup::auto_select(&s.groups, &rules))
+}
+
+/// The recommended file to keep in every group.
+#[tauri::command]
+pub fn keepers(state: State<'_, AppState>, rules: Vec<Rule>) -> Vec<PathBuf> {
+    let session = state.session.lock().unwrap();
+    session
+        .as_ref()
+        .map_or_else(Vec::new, |s| dupper_dedup::keepers(&s.groups, &rules))
 }
 
 #[tauri::command]

@@ -2,6 +2,18 @@ use std::path::{Component, Path, Prefix};
 
 /// More concurrent reads than this saturate SMB and make it slower, not faster.
 const NETWORK_THREADS: usize = 6;
+/// Video analysis does many small seeks and waits on latency rather than bandwidth,
+/// so it tolerates more concurrency over the network.
+const NETWORK_VIDEO_THREADS: usize = 12;
+
+/// Threads for video analysis (one FFmpeg process each).
+pub fn default_video_threads(path: &Path) -> usize {
+    if is_network_path(path) {
+        NETWORK_VIDEO_THREADS
+    } else {
+        std::thread::available_parallelism().map_or(4, |n| n.get().min(16))
+    }
+}
 
 /// Hashing threads suited to where `path` lives: few for a network share, one per
 /// core for local disks.
