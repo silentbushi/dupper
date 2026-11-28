@@ -1,0 +1,24 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-11-28T18:40:00Z"},"title":"Dupper","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"1 · Inicio","expand":"fill","is_interactive":true},
+"Scan.dc.html":{"x":1520,"y":0,"w":1440,"h":900,"title":"2 · Escanear","expand":"fill","is_interactive":true},
+"Duplicates.dc.html":{"x":3040,"y":0,"w":1440,"h":960,"title":"3 · Duplicados","expand":"fill","is_interactive":true},
+"RulesModal.dc.html":{"x":4560,"y":0,"w":1440,"h":900,"title":"4 · Reglas de auto-borrado","expand":"fill","is_interactive":true},
+"Rename.dc.html":{"x":0,"y":1400,"w":1440,"h":900,"title":"5 · Renombrar","expand":"fill","is_interactive":true},
+"People.dc.html":{"x":1520,"y":1400,"w":1440,"h":900,"title":"6 · Personas","expand":"fill","is_interactive":true},
+"Person.dc.html":{"x":3040,"y":1400,"w":1440,"h":900,"title":"6b · Persona","expand":"fill","is_interactive":true},
+"History.dc.html":{"x":4560,"y":1400,"w":1440,"h":900,"title":"7 · Historial","expand":"fill","is_interactive":true},
+"DesignSystem.dc.html":{"x":0,"y":2800,"w":1440,"h":1240,"title":"Sistema de diseño"},
+"States.dc.html":{"x":1520,"y":2800,"w":1440,"h":1240,"title":"Estados y componentes"},
+"Sidebar.dc.html":{"x":3040,"y":2800,"w":232,"h":900,"title":"Componente · Barra lateral"},
+"MobileGallery.dc.html":{"x":0,"y":4540,"w":390,"h":844,"title":"Android · Galería"},
+"MobilePerson.dc.html":{"x":470,"y":4540,"w":390,"h":844,"title":"Android · Persona"}
+},
+"order":["Main.dc.html","Scan.dc.html","Duplicates.dc.html","RulesModal.dc.html","Rename.dc.html","People.dc.html","Person.dc.html","History.dc.html","DesignSystem.dc.html","States.dc.html","Sidebar.dc.html","MobileGallery.dc.html","MobilePerson.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"Escritorio — escanear y deduplicar","kind":"title1","maxW":6000},
+"t2":{"x":0,"y":1100,"text":"Escritorio — renombrar, personas, historial","kind":"title1","maxW":6000},
+"t3":{"x":0,"y":2500,"text":"Sistema de diseño, estados y componentes","kind":"title1","maxW":3272},
+"t4":{"x":0,"y":4240,"text":"Android — galería (referencia)","kind":"title1","maxW":1600}
+},
+"designSystems":[]}

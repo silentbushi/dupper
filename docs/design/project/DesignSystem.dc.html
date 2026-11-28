@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Sistema de diseño</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-d{background:#C83232;border-color:#C83232;color:#fff;font-weight:600}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.sec{background:#15191C;border:1px solid #232A2F;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.sw{display:flex;flex-direction:column;gap:6px}
+.sw .c{height:44px;border-radius:6px;border:1px solid rgba(255,255,255,.08)}
+.sw span{font-size:11px}
+.bdg{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;font:700 10px/1 Inter,sans-serif;letter-spacing:.05em;background:rgba(10,12,14,.8);color:#E6EAED}
+.inp{height:36px;border-radius:8px;border:1px solid #2A3137;background:#0F1315;color:#E6EAED;padding:0 12px;font:400 13px Inter,sans-serif}
+</style>
+</helmet>
+<div class="ui" style="width: 1440px; height: 1240px; padding: 48px; background: #0E1113; display: flex; flex-direction: column; gap: 20px;">
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="display: flex; align-items: center; gap: 10px;"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="14" height="14" rx="3.5" fill="#2DD4BF" opacity="0.35"></rect><rect x="8" y="3" width="14" height="14" rx="3.5" fill="#2DD4BF"></rect></svg><h1 style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em;">Dupper · Sistema de diseño</h1></span>
+<p class="muted">Sobrio, denso, oscuro por defecto. Un acento teal para acción; rojo solo para lo destructivo; ámbar para conflictos; violeta para “similar”.</p>
+</div>
+<span class="mono dim" style="font-size: 12px;">tokens v0.1 · escritorio + Android</span>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;">
+<section class="sec">
+<div style="display: flex; justify-content: space-between;"><h2 class="lbl">Color · oscuro (predeterminado)</h2></div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;">
+<div class="sw"><div class="c" style="background: #0E1113;"></div><span>bg</span><span class="mono dim">#0E1113</span></div>
+<div class="sw"><div class="c" style="background: #111517;"></div><span>sidebar</span><span class="mono dim">#111517</span></div>
+<div class="sw"><div class="c" style="background: #15191C;"></div><span>surface</span><span class="mono dim">#15191C</span></div>
+<div class="sw"><div class="c" style="background: #1B2024;"></div><span>surface-2</span><span class="mono dim">#1B2024</span></div>
+<div class="sw"><div class="c" style="background: #2A3137;"></div><span>border</span><span class="mono dim">#2A3137</span></div>
+<div class="sw"><div class="c" style="background: #E6EAED;"></div><span>text</span><span class="mono dim">#E6EAED</span></div>
+<div class="sw"><div class="c" style="background: #9AA4AC;"></div><span>text-2</span><span class="mono dim">#9AA4AC</span></div>
+<div class="sw"><div class="c" style="background: #7C8790;"></div><span>text-3</span><span class="mono dim">#7C8790</span></div>
+<div class="sw"><div class="c" style="background: #2DD4BF;"></div><span>accent</span><span class="mono dim">#2DD4BF</span></div>
+<div class="sw"><div class="c" style="background: #C83232;"></div><span>danger</span><span class="mono dim">#C83232</span></div>
+<div class="sw"><div class="c" style="background: #F5B54A;"></div><span>warning</span><span class="mono dim">#F5B54A</span></div>
+<div class="sw"><div class="c" style="background: #A78BFA;"></div><span>similar</span><span class="mono dim">#A78BFA</span></div>
+</div>
+</section>
+<section class="sec" style="background: #FFFFFF; border-color: #E2E6E9; color: #11181C;">
+<h2 class="lbl" style="color: #69757D;">Color · claro</h2>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; color: #11181C;">
+<div class="sw"><div class="c" style="background: #F6F7F8; border-color: #E2E6E9;"></div><span>bg</span><span class="mono" style="color: #69757D;">#F6F7F8</span></div>
+<div class="sw"><div class="c" style="background: #EEF1F3; border-color: #E2E6E9;"></div><span>sidebar</span><span class="mono" style="color: #69757D;">#EEF1F3</span></div>
+<div class="sw"><div class="c" style="background: #FFFFFF; border-color: #E2E6E9;"></div><span>surface</span><span class="mono" style="color: #69757D;">#FFFFFF</span></div>
+<div class="sw"><div class="c" style="background: #F0F2F4; border-color: #E2E6E9;"></div><span>surface-2</span><span class="mono" style="color: #69757D;">#F0F2F4</span></div>
+<div class="sw"><div class="c" style="background: #E2E6E9; border-color: #E2E6E9;"></div><span>border</span><span class="mono" style="color: #69757D;">#E2E6E9</span></div>
+<div class="sw"><div class="c" style="background: #11181C;"></div><span>text</span><span class="mono" style="color: #69757D;">#11181C</span></div>
+<div class="sw"><div class="c" style="background: #4F5A62;"></div><span>text-2</span><span class="mono" style="color: #69757D;">#4F5A62</span></div>
+<div class="sw"><div class="c" style="background: #69757D;"></div><span>text-3</span><span class="mono" style="color: #69757D;">#69757D</span></div>
+<div class="sw"><div class="c" style="background: #0F8A7E;"></div><span>accent</span><span class="mono" style="color: #69757D;">#0F8A7E</span></div>
+<div class="sw"><div class="c" style="background: #C62828;"></div><span>danger</span><span class="mono" style="color: #69757D;">#C62828</span></div>
+<div class="sw"><div class="c" style="background: #B26B00;"></div><span>warning</span><span class="mono" style="color: #69757D;">#B26B00</span></div>
+<div class="sw"><div class="c" style="background: #6D4AD8;"></div><span>similar</span><span class="mono" style="color: #69757D;">#6D4AD8</span></div>
+</div>
+</section>
+</div>
+
+<div style="display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px;">
+<section class="sec">
+<h2 class="lbl">Tipografía · Inter + JetBrains Mono</h2>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">display 32/600</span><span style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em;">38.4 GB recuperables</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">title 22/600</span><span style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em;">Duplicados</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">heading 17/600</span><span style="font-size: 17px; font-weight: 600;">Reglas de auto-selección</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">body 13/400</span><span>En cada grupo se conserva el archivo que gane según este orden.</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">small 12/400</span><span class="muted" style="font-size: 12px;">Escaneada hoy, 10:42 · 18,904 archivos</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">label 11/600</span><span class="lbl">Carpetas monitoreadas</span></div>
+<div style="display: flex; align-items: baseline; gap: 20px;"><span class="mono dim" style="width: 110px; font-size: 11px;">mono 12/400</span><span class="mono" style="font-size: 12px;">\\NAS\Fotos\2023\07\IMG_4821.HEIC</span></div>
+</div>
+</section>
+<section class="sec">
+<h2 class="lbl">Espaciado y radios</h2>
+<div style="display: flex; align-items: flex-end; gap: 14px;">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 4px; height: 4px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">4</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 8px; height: 8px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">8</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 12px; height: 12px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">12</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 16px; height: 16px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">16</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 24px; height: 24px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">24</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 32px; height: 32px; background: #2DD4BF;"></div><span class="mono dim" style="font-size: 11px;">32</span></div>
+</div>
+<div style="display: flex; gap: 14px;">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 48px; height: 48px; border: 2px solid #9AA4AC; border-radius: 4px;"></div><span class="dim" style="font-size: 11px;">4 · insignia</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 48px; height: 48px; border: 2px solid #9AA4AC; border-radius: 6px;"></div><span class="dim" style="font-size: 11px;">6 · miniatura</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 48px; height: 48px; border: 2px solid #2DD4BF; border-radius: 8px;"></div><span style="font-size: 11px; color: #5EEAD4;">8 · base</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 48px; height: 48px; border: 2px solid #9AA4AC; border-radius: 12px;"></div><span class="dim" style="font-size: 11px;">12 · modal</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 48px; height: 48px; border: 2px solid #9AA4AC; border-radius: 50%;"></div><span class="dim" style="font-size: 11px;">full · avatar</span></div>
+</div>
+<p class="dim" style="font-size: 12px;">Densidad media: controles de 36 px en escritorio, 48 px en Android (objetivo táctil ≥ 44 px).</p>
+</section>
+</div>
+
+<section class="sec">
+<h2 class="lbl">Componentes</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px;">
+<div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start;">
+<span class="dim" style="font-size: 12px;">Botones</span>
+<button class="btn btn-p">Nuevo escaneo</button>
+<button class="btn">Auto-seleccionar</button>
+<button class="btn btn-q">Cancelar</button>
+<button class="btn btn-d"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>Mover a papelera</button>
+<button class="btn" disabled>Deshabilitado</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<span class="dim" style="font-size: 12px;">Entradas</span>
+<label style="display: flex; flex-direction: column; gap: 6px;"><span class="lbl">Carpeta</span><input class="inp mono" value="\\NAS\Fotos" style="font-family: 'JetBrains Mono', monospace;"></label>
+<div style="display: inline-flex; padding: 2px; border-radius: 8px; background: #0F1315; border: 1px solid #232A2F; gap: 2px; align-self: flex-start;"><button style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: #232A30; color: #E6EAED; font: 500 12px Inter, sans-serif;">Exactos</button><button style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #9AA4AC; font: 500 12px Inter, sans-serif;">Similares</button></div>
+<div style="display: flex; align-items: center; gap: 16px;">
+<label style="display: flex; align-items: center; gap: 8px;"><input type="checkbox" checked style="accent-color: #2DD4BF; width: 16px; height: 16px; margin: 0;">Imágenes</label>
+<span role="switch" aria-checked="true" aria-label="Interruptor" style="position: relative; width: 34px; height: 20px; border-radius: 10px; background: #2DD4BF;"><span style="position: absolute; top: 3px; left: 17px; width: 14px; height: 14px; border-radius: 50%; background: #03201C;"></span></span>
+</div>
+<input type="range" value="40" aria-label="Umbral" style="accent-color: #2DD4BF;">
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<span class="dim" style="font-size: 12px;">Miniaturas e insignias</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+<div style="position: relative; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #4A5A66;"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><span style="position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px;"><span class="bdg">HEIC</span><span class="bdg">LIVE</span></span></div>
+<div style="position: relative; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #3E4F4A; display: flex; align-items: center; justify-content: center;"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><svg viewBox="0 0 24 24" aria-hidden="true" style="position: relative; width: 18px; height: 18px; fill: #fff;"><path d="M7 5v14l11-7z"></path></svg><span class="bdg" style="position: absolute; right: 6px; bottom: 6px;">1:42</span></div>
+<div style="position: relative; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #3D4560;"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><span class="bdg" style="position: absolute; left: 6px; bottom: 6px;">RAW</span></div>
+<div style="position: relative; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: #5C4B3F; box-shadow: inset 0 0 0 2px #2DD4BF;"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><span style="position: absolute; top: 6px; left: 6px; height: 18px; padding: 0 6px; border-radius: 4px; background: #2DD4BF; color: #03201C; font-size: 9px; font-weight: 700; display: flex; align-items: center;">CONSERVAR</span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<span class="dim" style="font-size: 12px;">Estado y etiquetas</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px;">
+<span style="font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #17292A; color: #5EEAD4;">Exacto</span>
+<span style="font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #241F36; color: #C4B5FD;">Similar · 3 bits</span>
+<span style="font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #2A2312; color: #F5C46E;">Conflicto</span>
+<span style="font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #2A1A1A; color: #FF8A8A;">A borrar</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+<span style="display: flex; align-items: center; gap: 8px;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #4ADE80;"></span>Conectado</span>
+<span style="display: flex; align-items: center; gap: 8px;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #F5B54A;"></span>Sin conexión</span>
+<span style="display: flex; align-items: center; gap: 8px;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #2DD4BF; box-shadow: 0 0 0 3px rgba(45,212,191,.18);"></span>Tarea en curso</span>
+</div>
+<div style="height: 4px; border-radius: 2px; background: #232A2F;"><div style="width: 62%; height: 4px; border-radius: 2px; background: #2DD4BF;"></div></div>
+<div style="display: flex; align-items: center; gap: 8px;">
+<div style="width: 36px; height: 36px; border-radius: 50%; overflow: hidden;"><svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="#2B3A40"></rect><circle cx="32" cy="26" r="12" fill="#96A08A"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="#96A08A"></path></svg></div>
+<span style="font-weight: 600;">Ana</span><span class="dim" style="font-size: 12px;">1,204 fotos</span>
+</div>
+</div>
+</div>
+</section>
+
+<section class="sec" style="flex-direction: row; gap: 24px; align-items: center;">
+<h2 class="lbl" style="width: 180px; flex: none;">Hacia Android (Material 3)</h2>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; flex-grow: 1; font-size: 12px;">
+<span><span class="dim">accent →</span> <span class="mono">primary</span></span>
+<span><span class="dim">surface →</span> <span class="mono">surfaceContainer</span></span>
+<span><span class="dim">danger →</span> <span class="mono">error</span></span>
+<span><span class="dim">radius 8 →</span> <span class="mono">shapes.small</span></span>
+<span><span class="dim">Inter →</span> <span class="mono">bodyMedium</span></span>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

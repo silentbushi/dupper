@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Escanear</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-p:hover{background:#5EEAD4;color:#03201C}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn-q:hover{background:#1B2024;color:#E6EAED}
+.card{background:#15191C;border:1px solid #232A2F;border-radius:8px}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.inp{height:40px;border-radius:8px;border:1px solid #2A3137;background:#0F1315;color:#E6EAED;padding:0 12px;font:400 13px 'JetBrains Mono',monospace;width:100%}
+.inp:focus{outline:2px solid #2DD4BF;outline-offset:-1px}
+.opt{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:1px solid #2A3137;border-radius:8px;background:#0F1315;cursor:pointer;font-weight:500}
+.opt input{accent-color:#2DD4BF;width:16px;height:16px;margin:0}
+.opt.on{border-color:#2B5E58;background:#132221}
+.rng{width:100%;accent-color:#2DD4BF}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="scan" task="none" hint-size="232px,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 36px 40px; display: flex; flex-direction: column; gap: 24px; max-width: 1240px;">
+<header style="display: flex; flex-direction: column; gap: 4px;">
+<h1 style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em;">Escanear</h1>
+<p class="muted">Busca duplicados exactos y similares en una carpeta local o en el NAS.</p>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+<form class="card" style="flex: 1 1 380px; min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 22px;">
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<label for="ruta" class="lbl">Carpeta</label>
+<div style="display: flex; gap: 8px;">
+<input id="ruta" class="inp" value="\\NAS\Fotos">
+<button type="button" class="btn" style="height: 40px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Examinar</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+<span class="dim" style="font-size: 12px;">Recientes:</span>
+<button type="button" class="btn btn-q mono" style="height: 26px; padding: 0 8px; font: 400 12px 'JetBrains Mono', monospace; border-color: #2A3137;">D:\Fotos\iPhone</button>
+<button type="button" class="btn btn-q mono" style="height: 26px; padding: 0 8px; font: 400 12px 'JetBrains Mono', monospace; border-color: #2A3137;">\\NAS\Videos</button>
+</div>
+<p style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6EE7B7;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #4ADE80;"></span>Ruta de red accesible · 18,904 archivos en caché</p>
+</div>
+
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px;">
+<legend class="lbl" style="margin-bottom: 8px;">Tipos de archivo</legend>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+<label class="opt on"><input type="checkbox" checked>Imágenes<span class="dim" style="margin-left: auto; font-size: 11px; font-weight: 400;">JPEG · HEIC · RAW</span></label>
+<label class="opt on"><input type="checkbox" checked>Videos<span class="dim" style="margin-left: auto; font-size: 11px; font-weight: 400;">MOV · MP4</span></label>
+</div>
+</fieldset>
+
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px;">
+<legend class="lbl" style="margin-bottom: 8px;">Qué buscar</legend>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+<label class="opt on"><input type="checkbox" checked>Exactos<span class="dim" style="margin-left: auto; font-size: 11px; font-weight: 400;">BLAKE3</span></label>
+<label class="opt on"><input type="checkbox" checked>Similares<span class="dim" style="margin-left: auto; font-size: 11px; font-weight: 400;">pHash</span></label>
+</div>
+</fieldset>
+
+<div style="display: flex; flex-direction: column; gap: 10px;">
+<div style="display: flex; align-items: baseline; justify-content: space-between;">
+<label for="umbral" class="lbl">Umbral de similitud</label>
+<span style="font-weight: 600;">≤ 6 bits <span class="teal" style="color: #2DD4BF; font-weight: 500;">· Muy similar</span></span>
+</div>
+<input id="umbral" class="rng" type="range" min="0" max="16" value="6">
+<div style="display: flex; justify-content: space-between; font-size: 11px;" class="dim"><span>Casi idéntico</span><span>Más resultados, más falsos positivos</span></div>
+</div>
+
+<details style="border-top: 1px solid #232A2F; padding-top: 14px;">
+<summary class="muted" style="cursor: pointer; font-weight: 500;">Opciones avanzadas</summary>
+<div style="display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 12px;" class="muted">
+<span>Hilos de E/S en red: 6 · CPU (pHash): 24</span>
+<span>Video: 9 fotogramas por archivo, tolerancia ±1 s</span>
+</div>
+</details>
+
+<button type="button" class="btn btn-p" style="height: 44px; font-size: 14px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"></path></svg>Iniciar escaneo</button>
+</form>
+
+<section class="card" aria-label="Progreso del escaneo" style="flex: 1.4 1 460px; min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 22px;">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1;">
+<span class="lbl">En curso</span>
+<span class="mono" style="font-size: 15px; font-weight: 500;">\\NAS\Fotos</span>
+</div>
+<button class="btn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"></path></svg>Pausar</button>
+<button class="btn btn-q">Cancelar</button>
+</div>
+
+<ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;">
+<li style="display: flex; flex-direction: column; gap: 8px;">
+<div style="height: 4px; border-radius: 2px; background: #2DD4BF;"></div>
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 500;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #2DD4BF; width: 14px; height: 14px;"><path d="m5 12 5 5 9-10"></path></svg>Listando</span>
+<span class="dim" style="font-size: 12px;">18,904 archivos</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 8px;">
+<div style="height: 4px; border-radius: 2px; background: #2DD4BF;"></div>
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 500;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #2DD4BF; width: 14px; height: 14px;"><path d="m5 12 5 5 9-10"></path></svg>Por tamaño</span>
+<span class="dim" style="font-size: 12px;">3,118 candidatos</span>
+</li>
+<li aria-current="step" style="display: flex; flex-direction: column; gap: 8px;">
+<div style="height: 4px; border-radius: 2px; background: #232A2F;"><div style="width: 62%; height: 4px; border-radius: 2px; background: #2DD4BF;"></div></div>
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 600; color: #2DD4BF;"><span style="width: 8px; height: 8px; border-radius: 50%; border: 2px solid #2DD4BF;"></span>Hash · 62%</span>
+<span class="dim" style="font-size: 12px;">parcial → BLAKE3</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 8px;">
+<div style="height: 4px; border-radius: 2px; background: #232A2F;"></div>
+<span class="muted" style="display: flex; align-items: center; gap: 6px; font-weight: 500;"><span style="width: 8px; height: 8px; border-radius: 50%; border: 2px solid #3A434A;"></span>Similares</span>
+<span class="dim" style="font-size: 12px;">en espera</span>
+</li>
+</ol>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; background: #232A2F; border: 1px solid #232A2F; border-radius: 8px; overflow: hidden;">
+<div style="background: #15191C; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><span class="dim" style="font-size: 11px;">Archivos/s</span><span style="font-size: 22px; font-weight: 600;">1,240</span></div>
+<div style="background: #15191C; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><span class="dim" style="font-size: 11px;">Lectura</span><span style="font-size: 22px; font-weight: 600;">108 <span class="muted" style="font-size: 13px; font-weight: 500;">MB/s</span></span></div>
+<div style="background: #15191C; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><span class="dim" style="font-size: 11px;">Tiempo restante</span><span style="font-size: 22px; font-weight: 600;">3 min</span></div>
+<div style="background: #15191C; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><span class="dim" style="font-size: 11px;">Grupos hallados</span><span style="font-size: 22px; font-weight: 600; color: #2DD4BF;">486</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span class="lbl">Procesando</span>
+<div class="mono" style="background: #0F1315; border: 1px solid #232A2F; border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.8; color: #9AA4AC; overflow: hidden;">
+<div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><span style="color: #2DD4BF;">▸</span> 2023\07\IMG_4821.HEIC <span class="dim">· 3.1 MB</span></div>
+<div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><span style="color: #2DD4BF;">▸</span> 2023\07\IMG_4821.MOV <span class="dim">· Live Photo</span></div>
+<div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><span style="color: #2DD4BF;">▸</span> Originales\2019\Boda\DSC_0192.NEF <span class="dim">· 24.6 MB</span></div>
+<div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #7C8790;">  caché: 15,786 hashes reutilizados (sin cambios)</div>
+</div>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 8px; background: #121C1C; border: 1px solid #1F3D3A;">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #2DD4BF;"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+<span style="flex-grow: 1;">Puedes seguir trabajando; el escaneo continúa en segundo plano.</span>
+<a href="Duplicates.dc.html" style="font-weight: 500; text-decoration: none; white-space: nowrap;">Ver resultados parciales →</a>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

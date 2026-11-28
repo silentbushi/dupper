@@ -1,0 +1,55 @@
+import type { Rule } from "./api";
+
+export type RuleId = "resolution" | "bitrate" | "exif" | "preferred" | "name" | "oldest" | "shortest";
+
+export interface RuleSetting {
+  id: RuleId;
+  enabled: boolean;
+}
+
+export const RULE_INFO: Record<RuleId, { title: string; description: string; available: boolean }> = {
+  resolution: { title: "Mayor resolución", description: "Disponible en la fase 2 (lectura de metadatos)", available: false },
+  bitrate: { title: "Mayor bitrate", description: "Disponible en la fase 2 (solo videos)", available: false },
+  exif: { title: "Tiene EXIF", description: "Disponible en la fase 2", available: false },
+  preferred: { title: "Carpeta preferida", description: "Conserva lo que esté en tus carpetas preferidas", available: true },
+  name: {
+    title: "Nombre descriptivo",
+    description: "Prefiere “shakira.mp4” sobre “VIDEO_1619501366747.mp4”, “-2” o “(1)”",
+    available: true,
+  },
+  oldest: { title: "Fecha más antigua", description: "El primer archivo suele ser el original", available: true },
+  shortest: { title: "Ruta más corta", description: "Prefiere archivos menos anidados", available: true },
+};
+
+export const DEFAULT_RULES: RuleSetting[] = [
+  { id: "resolution", enabled: false },
+  { id: "bitrate", enabled: false },
+  { id: "exif", enabled: false },
+  { id: "preferred", enabled: true },
+  { id: "name", enabled: true },
+  { id: "oldest", enabled: true },
+  { id: "shortest", enabled: false },
+];
+
+/** Enabled rules the backend implements, in priority order. */
+export function toBackendRules(settings: RuleSetting[], preferredFolders: string[]): Rule[] {
+  const out: Rule[] = [];
+  for (const s of settings) {
+    if (!s.enabled || !RULE_INFO[s.id].available) continue;
+    switch (s.id) {
+      case "preferred":
+        if (preferredFolders.length > 0) out.push({ rule: "preferred_folders", folders: preferredFolders });
+        break;
+      case "name":
+        out.push({ rule: "descriptive_name" });
+        break;
+      case "oldest":
+        out.push({ rule: "oldest" });
+        break;
+      case "shortest":
+        out.push({ rule: "shortest_path" });
+        break;
+    }
+  }
+  return out;
+}

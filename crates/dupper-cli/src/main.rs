@@ -1,0 +1,282 @@
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result, bail};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use dupper_core::{HashCache, MediaKind, ScanError, ScanOptions, scan, storage};
+use dupper_dedup::{DupGroup, ExactStats, ProgressEvent, Stage, find_exact};
+use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyle};
+use serde::Serialize;
+
+/// Bumped whenever the JSON report layout changes incompatibly.
+const REPORT_FORMAT_VERSION: u32 = 2;
+const TOP_GROUPS_SHOWN: usize = 10;
+
+#[derive(Parser)]
+#[command(
+    name = "dupper",
+    version,
+    about = "Encuentra fotos y videos duplicados"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Analiza una carpeta y reporta duplicados exactos. Solo lectura: no borra nada.
+    Scan(ScanArgs),
+}
+
+#[derive(Args)]
+struct ScanArgs {
+    /// Carpeta a analizar: local (D:\Fotos) o de red (\\NAS\Fotos)
+    path: PathBuf,
+
+    /// Guarda el reporte completo en este archivo JSON
+    #[arg(short, long, value_name = "ARCHIVO")]
+    out: Option<PathBuf>,
+
+    /// Tipos de archivo a incluir
+    #[arg(long, value_enum, default_value_t = Kinds::All)]
+    kinds: Kinds,
+
+    /// Hilos de lectura [por defecto: 6 en red, núcleos de CPU en local]
+    #[arg(long, value_name = "N")]
+    threads: Option<usize>,
+
+    /// Ruta de la caché de hashes [por defecto: %LOCALAPPDATA%\Dupper\cache.db]
+    #[arg(long, value_name = "ARCHIVO", conflicts_with = "no_cache")]
+    cache: Option<PathBuf>,
+
+    /// No usar ni actualizar la caché de hashes
+    #[arg(long)]
+    no_cache: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Kinds {
+    All,
+    Images,
+    Videos,
+}
+
+#[derive(Serialize)]
+struct Report<'a> {
+    format_version: u32,
+    dupper_version: &'static str,
+    root: &'a Path,
+    generated_at_unix: u64,
+    elapsed_ms: u64,
+    summary: Summary,
+    groups: &'a [DupGroup],
+    errors: &'a [ScanError],
+}
+
+#[derive(Serialize)]
+struct Summary {
+    files_scanned: usize,
+    images: usize,
+    videos: usize,
+    bytes_scanned: u64,
+    duplicate_groups: usize,
+    /// Copies that could be removed while keeping one file per group.
+    redundant_files: usize,
+    reclaimable_bytes: u64,
+    errors: usize,
+    #[serde(flatten)]
+    pipeline: ExactStats,
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().command {
+        Command::Scan(args) => run_scan(args),
+    }
+}
+
+fn run_scan(args: ScanArgs) -> Result<()> {
+    let root = std::path::absolute(&args.path)
+        .with_context(|| format!("Ruta inválida: {}", args.path.display()))?;
+    if !root.is_dir() {
+        bail!("No es una carpeta accesible: {}", root.display());
+    }
+    let network = storage::is_network_path(&root);
+    let threads = args
+        .threads
+        .unwrap_or_else(|| storage::default_io_threads(&root));
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?;
+    let mut cache = if args.no_cache {
+        None
+    } else {
+        let path = args
+            .cache
+            .or_else(HashCache::default_path)
+            .context("No se encontró la carpeta de datos local para la caché")?;
+        let cache = HashCache::open(&path)
+            .with_context(|| format!("No se pudo abrir la caché {}", path.display()))?;
+        Some(cache)
+    };
+    let opts = match args.kinds {
+        Kinds::All => ScanOptions::default(),
+        Kinds::Images => ScanOptions {
+            images: true,
+            videos: false,
+        },
+        Kinds::Videos => ScanOptions {
+            images: false,
+            videos: true,
+        },
+    };
+
+    eprintln!(
+        "Analizando {} ({}, {threads} hilos)",
+        root.display(),
+        if network { "red" } else { "local" }
+    );
+    let started = Instant::now();
+
+    let spinner = ProgressBar::new_spinner().with_style(
+        ProgressStyle::with_template("{spinner} Listando archivos… {human_pos}").unwrap(),
+    );
+    spinner.enable_steady_tick(Duration::from_millis(100));
+    let no_cancel = AtomicBool::new(false);
+    let scanned = scan(&root, &opts, &no_cancel, |_| spinner.inc(1))?;
+    spinner.finish_and_clear();
+
+    let images = scanned
+        .files
+        .iter()
+        .filter(|f| f.kind == MediaKind::Image)
+        .count();
+    let videos = scanned.files.len() - images;
+    let bytes_scanned: u64 = scanned.files.iter().map(|f| f.size).sum();
+    eprintln!(
+        "✓ {} archivos ({} fotos, {} videos) · {}",
+        HumanCount(scanned.files.len() as u64),
+        HumanCount(images as u64),
+        HumanCount(videos as u64),
+        HumanBytes(bytes_scanned)
+    );
+
+    let bar = RwLock::new(ProgressBar::hidden());
+    let progress = |event: ProgressEvent| match event {
+        ProgressEvent::StageStarted { stage, files } => {
+            let mut bar = bar.write().unwrap();
+            bar.finish_and_clear();
+            *bar = stage_bar(stage, files as u64);
+        }
+        ProgressEvent::FileDone { .. } => bar.read().unwrap().inc(1),
+    };
+    let result = find_exact(&scanned.files, cache.as_mut(), &pool, &no_cancel, &progress)?;
+    bar.read().unwrap().finish_and_clear();
+    let elapsed = started.elapsed();
+
+    let mut errors = scanned.errors;
+    errors.extend(result.errors);
+    let summary = Summary {
+        files_scanned: scanned.files.len(),
+        images,
+        videos,
+        bytes_scanned,
+        duplicate_groups: result.groups.len(),
+        redundant_files: result.groups.iter().map(|g| g.files.len() - 1).sum(),
+        reclaimable_bytes: result.groups.iter().map(|g| g.reclaimable_bytes).sum(),
+        errors: errors.len(),
+        pipeline: result.stats,
+    };
+
+    print_summary(&summary, &result.groups, &errors, elapsed);
+
+    if let Some(out) = &args.out {
+        let report = Report {
+            format_version: REPORT_FORMAT_VERSION,
+            dupper_version: env!("CARGO_PKG_VERSION"),
+            root: &root,
+            generated_at_unix: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+            elapsed_ms: elapsed.as_millis() as u64,
+            summary,
+            groups: &result.groups,
+            errors: &errors,
+        };
+        let file =
+            File::create(out).with_context(|| format!("No se pudo crear {}", out.display()))?;
+        serde_json::to_writer_pretty(BufWriter::new(file), &report)?;
+        println!("\nReporte guardado en {}", out.display());
+    } else if !result.groups.is_empty() {
+        println!("\nUsa --out reporte.json para guardar la lista completa.");
+    }
+    Ok(())
+}
+
+fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
+    let label = match stage {
+        Stage::PartialHash => "Hash parcial",
+        Stage::FullHash => "Hash completo",
+    };
+    ProgressBar::new(files).with_message(label).with_style(
+        ProgressStyle::with_template(
+            "{msg:>13} [{bar:30.cyan/blue}] {human_pos}/{human_len} · {per_sec} · ETA {eta}",
+        )
+        .unwrap()
+        .progress_chars("=> "),
+    )
+}
+
+fn print_summary(s: &Summary, groups: &[DupGroup], errors: &[ScanError], elapsed: Duration) {
+    println!(
+        "✓ Duplicados exactos: {} grupos · {} copias sobrantes · {} recuperables",
+        HumanCount(s.duplicate_groups as u64),
+        HumanCount(s.redundant_files as u64),
+        HumanBytes(s.reclaimable_bytes)
+    );
+    println!(
+        "  Leídos {} · {} hashes desde caché · {}",
+        HumanBytes(s.pipeline.bytes_read),
+        HumanCount(s.pipeline.cache_hits as u64),
+        HumanDuration(elapsed)
+    );
+
+    if !groups.is_empty() {
+        println!("\nMayores grupos:");
+        for g in groups.iter().take(TOP_GROUPS_SHOWN) {
+            let kind = match g.kind {
+                MediaKind::Image => "foto",
+                MediaKind::Video => "video",
+            };
+            println!(
+                "  {:>10} recuperables · {} copias de {} ({kind})",
+                HumanBytes(g.reclaimable_bytes).to_string(),
+                g.files.len(),
+                HumanBytes(g.size)
+            );
+            for f in &g.files {
+                println!("      {}", f.path.display());
+            }
+        }
+        if groups.len() > TOP_GROUPS_SHOWN {
+            println!("  … y {} grupos más", groups.len() - TOP_GROUPS_SHOWN);
+        }
+    }
+
+    if !errors.is_empty() {
+        println!(
+            "\n⚠ {} archivos o carpetas no se pudieron leer:",
+            errors.len()
+        );
+        for e in errors.iter().take(5) {
+            let path = e
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            println!("  {path}: {}", e.message);
+        }
+    }
+}

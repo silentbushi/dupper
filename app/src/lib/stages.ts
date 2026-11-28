@@ -1,0 +1,15 @@
+import type { Progress, Stage } from "./api";
+
+export const STAGE_LABEL: Record<Stage, string> = {
+  listing: "Listando archivos",
+  partial_hash: "Hash parcial",
+  full_hash: "Hash completo",
+};
+
+export const STAGE_ORDER: Stage[] = ["listing", "partial_hash", "full_hash"];
+
+/** Fraction of the current stage done, or null when unknown (listing). */
+export function stageFraction(p: Progress | null): number | null {
+  if (!p || p.stage === "listing") return null;
+  return p.total > 0 ? Math.min(1, p.done / p.total) : 1;
+}

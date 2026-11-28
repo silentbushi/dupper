@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Persona: Ana</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn-q:hover{background:#1B2024;color:#E6EAED}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.ph{position:relative;overflow:hidden;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.bdg{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:4px;font:700 9px/1 Inter,sans-serif;letter-spacing:.05em;background:rgba(10,12,14,.8);color:#E6EAED}
+.ts{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 11px 'JetBrains Mono',monospace;cursor:pointer}
+.ts:hover{border-color:#2DD4BF;color:#5EEAD4}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #232A2F}
+.tabs button{height:36px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9AA4AC;font:500 13px Inter,sans-serif;cursor:pointer;margin-bottom:-1px}
+.tabs button.on{color:#E6EAED;border-bottom-color:#2DD4BF}
+.nmi{background:transparent;border:1px solid transparent;border-radius:6px;color:#E6EAED;font:600 26px Inter,sans-serif;letter-spacing:-.01em;padding:2px 6px;margin-left:-7px;width:260px}
+.nmi:hover{border-color:#2A3137}
+.nmi:focus{outline:2px solid #2DD4BF;outline-offset:-1px}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="ppl" task="none" hint-size="232px,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 20px;">
+<a href="People.dc.html" style="display: inline-flex; align-items: center; gap: 6px; color: #9AA4AC; text-decoration: none; font-weight: 500; align-self: flex-start;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>Personas</a>
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px;">
+<div style="width: 96px; height: 96px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #0E1113, 0 0 0 5px #2DD4BF;"><svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="#2B3A40"></rect><circle cx="32" cy="26" r="12" fill="#96A08A"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="#96A08A"></path></svg></div>
+<div style="display: flex; flex-direction: column; gap: 4px; flex-grow: 1;">
+<input class="nmi" value="Ana" aria-label="Nombre">
+<p class="muted">1,204 fotos · 86 videos · 214 momentos · desde 2016</p>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+<button class="btn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v6a4 4 0 0 0 4 4h0a4 4 0 0 1 4 4v2M16 4v6a4 4 0 0 1-4 4"></path></svg>Fusionar con…</button>
+<button class="btn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v6M12 10 6 20M12 10l6 10"></path></svg>Revisar caras</button>
+<button class="btn btn-q">Ocultar</button>
+</div>
+</header>
+
+<div class="tabs" role="tablist"><button class="on" role="tab" aria-selected="true">Todo</button><button role="tab">Fotos</button><button role="tab">Momentos en videos</button></div>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<div style="display: flex; align-items: center; justify-content: space-between;"><h2 class="lbl">Momentos en videos</h2><button class="btn btn-q" style="height: 28px; font-size: 12px;">Ver los 86</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;">
+<sc-for list="{{videos}}" as="v" hint-placeholder-count="3">
+<article style="background: #15191C; border: 1px solid #232A2F; border-radius: 8px; overflow: hidden;">
+<div class="ph" style="height: 140px; border-radius: 0; background: {{v.c}};">
+<svg viewBox="0 0 100 56" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 56V38l20-10 16 7 22-14 42 22v13z" fill="rgba(0,0,0,.25)"></path></svg>
+<span style="position: relative; width: 38px; height: 38px; border-radius: 50%; background: rgba(10,12,14,.65); display: flex; align-items: center; justify-content: center;"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px; fill: #fff; margin-left: 2px;"><path d="M7 5v14l11-7z"></path></svg></span>
+<span class="bdg" style="position: absolute; right: 8px; bottom: 8px;">{{v.dur}}</span>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0,0,0,.4);"><sc-for list="{{v.marks}}" as="m" hint-placeholder-count="3"><span style="position: absolute; top: 0; left: {{m.pos}}; width: 6px; height: 3px; background: #2DD4BF;"></span></sc-for></div>
+</div>
+<div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+<div style="display: flex; justify-content: space-between; gap: 8px;"><span class="mono" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{v.name}}</span><span class="dim" style="font-size: 12px; white-space: nowrap;">{{v.date}}</span></div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;"><sc-for list="{{v.marks}}" as="m" hint-placeholder-count="3"><button class="ts"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 10px; height: 10px; fill: currentColor;"><path d="M7 5v14l11-7z"></path></svg>{{m.t}}</button></sc-for></div>
+</div>
+</article>
+</sc-for>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<div style="display: flex; align-items: baseline; gap: 10px;"><h2 class="lbl">Julio 2023</h2><span class="dim" style="font-size: 12px;">48 fotos</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px;">
+<sc-for list="{{photos}}" as="p" hint-placeholder-count="14">
+<div class="ph" style="aspect-ratio: 1 / 1; background: {{p.c}};">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path><circle cx="74" cy="24" r="8" fill="rgba(255,255,255,.18)"></circle></svg>
+<sc-if value="{{p.hasB}}" hint-placeholder-val="{{ false }}"><span class="bdg" style="position: absolute; left: 6px; bottom: 6px;">{{p.b}}</span></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cs = ['#4A5A66', '#5C4B3F', '#3E4F4A', '#56523C', '#4F3F55', '#3D4560', '#44503F'];
+    const bs = ['LIVE', '', 'HEIC', '', 'RAW', 'LIVE', '', '', 'HEIC', '', 'LIVE', '', 'RAW', ''];
+    const photos = bs.map((b, i) => ({ c: cs[(i * 3) % 7], b, hasB: !!b }));
+    const videos = [
+      { name: 'VID_20230514_1932.mp4', date: '14 may 2023', dur: '1:42', c: '#3E4F4A', marks: [{ t: '0:12', pos: '12%' }, { t: '0:48', pos: '47%' }, { t: '1:20', pos: '78%' }] },
+      { name: 'IMG_4821.MOV', date: '14 jul 2023', dur: '0:03', c: '#4A5A66', marks: [{ t: '0:01', pos: '35%' }] },
+      { name: 'MVI_8812.MOV', date: '9 ago 2021', dur: '0:38', c: '#44503F', marks: [{ t: '0:05', pos: '13%' }, { t: '0:22', pos: '58%' }] }
+    ];
+    return { photos, videos };
+  }
+}
+</script>
+</body>
+</html>

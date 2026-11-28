@@ -1,0 +1,219 @@
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{FileEntry, Result};
+
+/// Hashes known for a file whose size and mtime haven't changed since they were computed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CachedHashes {
+    pub partial: Option<u64>,
+    pub full: Option<[u8; 32]>,
+}
+
+/// SQLite cache of file hashes keyed by path, valid while `(size, mtime)` match.
+/// Makes re-scans of an unchanged NAS folder close to instant.
+pub struct HashCache {
+    conn: Connection,
+}
+
+impl HashCache {
+    /// `%LOCALAPPDATA%\Dupper\cache.db` on Windows (platform equivalent elsewhere).
+    pub fn default_path() -> Option<PathBuf> {
+        dirs::data_local_dir().map(|d| d.join("Dupper").join("cache.db"))
+    }
+
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| crate::Error::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS hashes (
+                path    TEXT PRIMARY KEY,
+                size    INTEGER NOT NULL,
+                mtime   INTEGER NOT NULL,
+                partial INTEGER,
+                full    BLOB
+            );",
+        )?;
+        Ok(Self { conn })
+    }
+
+    /// Cached hashes for `file`, or `None` if unknown or the file changed since.
+    pub fn get(&self, file: &FileEntry) -> Result<Option<CachedHashes>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT size, mtime, partial, full FROM hashes WHERE path = ?1")?;
+        let row = stmt
+            .query_row(params![path_key(&file.path)], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                    r.get::<_, Option<Vec<u8>>>(3)?,
+                ))
+            })
+            .optional()?;
+        Ok(row.and_then(|(size, mtime, partial, full)| {
+            (size as u64 == file.size && mtime == file.mtime).then(|| CachedHashes {
+                partial: partial.map(|p| p as u64),
+                full: full.and_then(|b| b.try_into().ok()),
+            })
+        }))
+    }
+
+    /// Stores hashes in one transaction. For an unchanged file, new values are merged
+    /// with the cached ones; a changed file (size or mtime differs) replaces the row.
+    pub fn put_many<'a>(
+        &mut self,
+        items: impl IntoIterator<Item = (&'a FileEntry, CachedHashes)>,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO hashes (path, size, mtime, partial, full) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(path) DO UPDATE SET
+                    partial = CASE WHEN size = excluded.size AND mtime = excluded.mtime
+                                   THEN COALESCE(excluded.partial, partial) ELSE excluded.partial END,
+                    full    = CASE WHEN size = excluded.size AND mtime = excluded.mtime
+                                   THEN COALESCE(excluded.full, full) ELSE excluded.full END,
+                    size    = excluded.size,
+                    mtime   = excluded.mtime",
+            )?;
+            for (file, hashes) in items {
+                stmt.execute(params![
+                    path_key(&file.path),
+                    file.size as i64,
+                    file.mtime,
+                    hashes.partial.map(|p| p as i64),
+                    hashes.full.as_ref().map(|f| f.as_slice()),
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+fn path_key(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MediaKind;
+
+    fn entry(size: u64, mtime: i64) -> FileEntry {
+        FileEntry {
+            path: PathBuf::from(r"\\NAS\Fotos\a.jpg"),
+            size,
+            mtime,
+            kind: MediaKind::Image,
+        }
+    }
+
+    #[test]
+    fn merges_hashes_for_unchanged_file() {
+        let mut cache = HashCache::open_in_memory().unwrap();
+        let f = entry(10, 100);
+        cache
+            .put_many([(
+                &f,
+                CachedHashes {
+                    partial: Some(1),
+                    full: None,
+                },
+            )])
+            .unwrap();
+        cache
+            .put_many([(
+                &f,
+                CachedHashes {
+                    partial: None,
+                    full: Some([9; 32]),
+                },
+            )])
+            .unwrap();
+
+        let got = cache.get(&f).unwrap().unwrap();
+        assert_eq!(
+            got,
+            CachedHashes {
+                partial: Some(1),
+                full: Some([9; 32])
+            }
+        );
+    }
+
+    #[test]
+    fn invalidates_when_file_changes() {
+        let mut cache = HashCache::open_in_memory().unwrap();
+        let old = entry(10, 100);
+        cache
+            .put_many([(
+                &old,
+                CachedHashes {
+                    partial: Some(1),
+                    full: Some([9; 32]),
+                },
+            )])
+            .unwrap();
+
+        let changed = entry(10, 200);
+        assert_eq!(cache.get(&changed).unwrap(), None);
+
+        cache
+            .put_many([(
+                &changed,
+                CachedHashes {
+                    partial: Some(2),
+                    full: None,
+                },
+            )])
+            .unwrap();
+        let got = cache.get(&changed).unwrap().unwrap();
+        assert_eq!(
+            got,
+            CachedHashes {
+                partial: Some(2),
+                full: None
+            }
+        );
+    }
+
+    #[test]
+    fn persists_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("sub").join("cache.db");
+        let f = entry(10, 100);
+        {
+            let mut cache = HashCache::open(&db).unwrap();
+            cache
+                .put_many([(
+                    &f,
+                    CachedHashes {
+                        partial: Some(5),
+                        full: None,
+                    },
+                )])
+                .unwrap();
+        }
+        let cache = HashCache::open(&db).unwrap();
+        assert_eq!(cache.get(&f).unwrap().unwrap().partial, Some(5));
+    }
+}

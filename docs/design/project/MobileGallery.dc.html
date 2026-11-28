@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper Android · Galería</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.m,.m *{box-sizing:border-box}
+.m h1,.m h2,.m p{margin:0}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:48px;height:48px;border:0;border-radius:24px;background:transparent;color:#E6EAED;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.fc{height:32px;padding:0 12px;border-radius:8px;border:1px solid #2A3137;background:transparent;color:#9AA4AC;font:500 13px Inter,sans-serif;white-space:nowrap;cursor:pointer}
+.fc.on{background:#17292A;border-color:#1F4A45;color:#5EEAD4}
+.t{position:relative;aspect-ratio:1/1;overflow:hidden}
+.bdg{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:3px;background:rgba(10,12,14,.8);color:#E6EAED;font:700 9px/16px Inter,sans-serif;letter-spacing:.04em}
+.nv{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:#9AA4AC;font:500 12px Inter,sans-serif;text-decoration:none;padding-top:12px}
+.nv .pill{width:64px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.nv.on{color:#E6EAED}
+.nv.on .pill{background:#17292A;color:#2DD4BF}
+</style>
+</helmet>
+<div class="m" style="width: 390px; height: 844px; background: #0E1113; color: #E6EAED; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; overflow: hidden;">
+<header style="padding: 20px 4px 4px 16px; display: flex; align-items: center;">
+<h1 style="font-size: 24px; font-weight: 600; letter-spacing: -0.01em; flex-grow: 1;">Galería</h1>
+<button class="ib" aria-label="Buscar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg></button>
+<button class="ib" aria-label="Más opciones"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"></path></svg></button>
+</header>
+<div style="padding: 0 16px 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9AA4AC;"><span style="width: 6px; height: 6px; border-radius: 50%; background: #4ADE80;"></span>Sincronizado con el PC · hace 2 h</div>
+<div style="display: flex; gap: 8px; padding: 0 16px 14px; overflow: hidden;">
+<button class="fc on">Todo</button><button class="fc">Fotos</button><button class="fc">Videos</button><button class="fc">Live</button><button class="fc">RAW</button>
+</div>
+<section aria-label="Personas" style="display: flex; gap: 14px; padding: 0 16px 16px; overflow: hidden;">
+<sc-for list="{{people}}" as="p" hint-placeholder-count="5">
+<a href="MobilePerson.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #E6EAED; font-size: 12px; font-weight: 500;">
+<span style="width: 56px; height: 56px; border-radius: 50%; overflow: hidden; display: block;"><svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="{{p.bg}}"></rect><circle cx="32" cy="26" r="12" fill="{{p.tone}}"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="{{p.tone}}"></path></svg></span>
+{{p.name}}
+</a>
+</sc-for>
+</section>
+<div style="flex-grow: 1; overflow: hidden; display: flex; flex-direction: column;">
+<div style="padding: 4px 16px 8px; display: flex; align-items: baseline; justify-content: space-between;"><h2 style="font-size: 15px; font-weight: 600;">Hoy</h2><span style="font-size: 12px; color: #7C8790;">12 elementos</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;">
+<sc-for list="{{today}}" as="t" hint-placeholder-count="8">
+<div class="t" style="background: {{t.c}};"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><sc-if value="{{t.hasB}}" hint-placeholder-val="{{ false }}"><span class="bdg">{{t.b}}</span></sc-if></div>
+</sc-for>
+</div>
+<div style="padding: 16px 16px 8px; display: flex; align-items: baseline; justify-content: space-between;"><h2 style="font-size: 15px; font-weight: 600;">Julio 2023</h2><span style="font-size: 12px; color: #7C8790;">312 elementos</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;">
+<sc-for list="{{july}}" as="t" hint-placeholder-count="12">
+<div class="t" style="background: {{t.c}};"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><sc-if value="{{t.hasB}}" hint-placeholder-val="{{ false }}"><span class="bdg">{{t.b}}</span></sc-if></div>
+</sc-for>
+</div>
+</div>
+<nav aria-label="Navegación" style="height: 80px; flex: none; background: #15191C; border-top: 1px solid #1F252A; display: flex;">
+<a href="#" class="nv on"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg></span>Galería</a>
+<a href="MobilePerson.dc.html" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path></svg></span>Personas</a>
+<a href="#" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg></span>Duplicados</a>
+<a href="#" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></span>Ajustes</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cs = ['#4A5A66', '#5C4B3F', '#3E4F4A', '#56523C', '#4F3F55', '#3D4560', '#44503F'];
+    const mk = (bs, off) => bs.map((b, i) => ({ c: cs[(i * 3 + off) % 7], b, hasB: !!b }));
+    return {
+      people: [
+        { name: 'Ana', bg: '#2B3A40', tone: '#96A08A' }, { name: 'Luis', bg: '#3A3340', tone: '#A89A86' },
+        { name: 'Mamá', bg: '#33402F', tone: '#8E97AE' }, { name: 'Papá', bg: '#40372B', tone: '#A68F98' },
+        { name: 'Sofía', bg: '#2D3446', tone: '#8C9BA3' }
+      ],
+      today: mk(['LIVE', '', '0:14', '', 'HEIC', '', '', 'LIVE'], 0),
+      july: mk(['', 'RAW', '', 'LIVE', '', '', '1:42', '', 'HEIC', '', 'LIVE', ''], 2)
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Personas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:#0F1315;border:1px solid #232A2F;gap:2px}
+.seg button{height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#9AA4AC;font:500 12px Inter,sans-serif;cursor:pointer}
+.seg button.on{background:#232A30;color:#E6EAED}
+.pc{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 12px 14px;border-radius:8px;border:1px solid #232A2F;background:#15191C;text-decoration:none;color:#E6EAED}
+.pc:hover{border-color:#2E363C;background:#171C1F;color:#E6EAED}
+.pc.on{border-color:#2DD4BF;background:#132221}
+.pc .cb{position:absolute;top:8px;right:8px;width:18px;height:18px;accent-color:#2DD4BF;margin:0}
+.av{width:92px;height:92px;border-radius:50%;overflow:hidden;flex:none}
+.nm{height:30px;width:100%;border-radius:6px;border:1px solid #2A3137;background:#0F1315;color:#E6EAED;padding:0 8px;font:500 13px Inter,sans-serif;text-align:center}
+.nm:focus{outline:2px solid #2DD4BF;outline-offset:-1px}
+.inp{height:36px;border-radius:8px;border:1px solid #2A3137;background:#0F1315;color:#E6EAED;padding:0 12px 0 34px;font:400 13px Inter,sans-serif;width:240px}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="ppl" task="running" hint-size="232px,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px;">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;">
+<div style="display: flex; flex-direction: column; gap: 4px;">
+<h1 style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em;">Personas</h1>
+<p class="muted">38 personas · 9,412 caras en fotos · 1,880 en videos · todo se procesa en este equipo</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+<label style="position: relative; display: inline-flex; align-items: center;"><span class="dim" style="position: absolute; left: 11px; display: flex;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg></span><input class="inp" placeholder="Buscar persona" aria-label="Buscar persona"></label>
+<button class="btn" disabled="{{noMerge}}" onClick="{{clear}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v6a4 4 0 0 0 4 4h0a4 4 0 0 1 4 4v2M16 4v6a4 4 0 0 1-4 4"></path></svg>Fusionar{{mergeLabel}}</button>
+<button class="btn" disabled="{{noSplit}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v6M12 10 6 20M12 10l6 10"></path></svg>Separar</button>
+</div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+<div class="seg" role="group" aria-label="Filtro"><button class="on">Todas · 38</button><button>Con nombre · 26</button><button>Sin nombre · 12</button><button>Ocultas · 4</button></div>
+<span class="dim" style="font-size: 12px; margin-left: auto;">Selecciona dos o más para fusionar</span>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Con nombre</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;">
+<sc-for list="{{named}}" as="p" hint-placeholder-count="10">
+<div class="{{p.cls}}">
+<input type="checkbox" class="cb" aria-label="Seleccionar" checked="{{p.sel}}" onChange="{{p.toggle}}">
+<a href="Person.dc.html" class="av" aria-label="Abrir persona">
+<svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="{{p.bg}}"></rect><circle cx="32" cy="26" r="12" fill="{{p.tone}}"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="{{p.tone}}"></path></svg>
+</a>
+<span style="font-weight: 600;">{{p.name}}</span>
+<span class="dim" style="font-size: 12px; margin-top: -6px;">{{p.count}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<div style="display: flex; align-items: center; gap: 10px;"><h2 class="lbl">Sin nombre</h2><span style="font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #241F36; color: #C4B5FD;">12 grupos nuevos</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;">
+<sc-for list="{{unnamed}}" as="p" hint-placeholder-count="6">
+<div class="{{p.cls}}">
+<input type="checkbox" class="cb" aria-label="Seleccionar" checked="{{p.sel}}" onChange="{{p.toggle}}">
+<div class="av"><svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="{{p.bg}}"></rect><circle cx="32" cy="26" r="12" fill="{{p.tone}}"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="{{p.tone}}"></path></svg></div>
+<input class="nm" placeholder="Agregar nombre" aria-label="Nombre de la persona">
+<span class="dim" style="font-size: 12px; margin-top: -4px;">{{p.count}}</span>
+<sc-if value="{{p.hint}}" hint-placeholder-val="{{ false }}"><button class="btn btn-q" style="height: 26px; font-size: 11px; color: #5EEAD4; padding: 0 8px;">¿Es {{p.hintName}}?</button></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sel = (this.state && this.state.sel) || {};
+    const bgs = ['#2B3A40', '#3A3340', '#33402F', '#40372B', '#2D3446', '#3E2F35'];
+    const tones = ['#8C9BA3', '#A3958C', '#96A08A', '#A89A86', '#8E97AE', '#A68F98'];
+    const mk = (id, name, count, i, extra) => ({ id, name, count, bg: bgs[i % 6], tone: tones[(i + 2) % 6], ...(extra || {}) });
+    const named = [
+      mk('p1', 'Ana', '1,204 fotos · 86 videos', 0), mk('p2', 'Luis', '988 fotos · 61 videos', 1),
+      mk('p3', 'Mamá', '742 fotos · 22 videos', 2), mk('p4', 'Papá', '701 fotos · 19 videos', 3),
+      mk('p5', 'Sofía', '514 fotos · 40 videos', 4), mk('p6', 'Diego', '388 fotos · 12 videos', 5),
+      mk('p7', 'Abuela Rosa', '226 fotos · 4 videos', 1), mk('p8', 'Carla', '190 fotos · 9 videos', 3),
+      mk('p9', 'Tío Beto', '152 fotos · 3 videos', 0), mk('p10', 'Marisol', '98 fotos · 1 video', 2)
+    ];
+    const unnamed = [
+      mk('u1', '', '64 fotos', 4, { hint: true, hintName: 'Sofía' }), mk('u2', '', '41 fotos · 2 videos', 2),
+      mk('u3', '', '37 fotos', 5), mk('u4', '', '22 fotos', 1, { hint: true, hintName: 'Diego' }),
+      mk('u5', '', '18 fotos', 3), mk('u6', '', '9 fotos', 0)
+    ];
+    const deco = (p) => ({ ...p, hint: !!p.hint, sel: !!sel[p.id], cls: 'pc' + (sel[p.id] ? ' on' : ''),
+      toggle: () => this.setState({ sel: { ...sel, [p.id]: !sel[p.id] } }) });
+    const n = Object.keys(sel).filter((k) => sel[k]).length;
+    return {
+      named: named.map(deco), unnamed: unnamed.map(deco),
+      noMerge: n < 2, noSplit: n !== 1, mergeLabel: n >= 2 ? ' (' + n + ')' : '',
+      clear: () => this.setState({ sel: {} })
+    };
+  }
+}
+</script>
+</body>
+</html>

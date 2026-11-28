@@ -1,0 +1,20 @@
+[package]
+name = "dupper-core"
+description = "Portable core: filesystem scanning, content hashing and hash cache"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+blake3 = "1.8.8"
+dirs = "7.0.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+walkdir = "2.5.1"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }

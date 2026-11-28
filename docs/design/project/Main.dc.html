@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-p:hover{background:#5EEAD4;color:#03201C}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn-q:hover{background:#1B2024;color:#E6EAED}
+.card{background:#15191C;border:1px solid #232A2F;border-radius:8px}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;background:#1F262B;color:#9AA4AC;font-size:11px;font-weight:500}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="home" task="running" hint-size="232px,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 36px 40px; display: flex; flex-direction: column; gap: 28px; max-width: 1240px;">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between;">
+<div style="display: flex; flex-direction: column; gap: 4px;">
+<h1 style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em;">Inicio</h1>
+<p class="muted">3 carpetas monitoreadas · último escaneo hoy a las 10:42</p>
+</div>
+<a href="Scan.dc.html" class="btn btn-p" style="height: 44px; padding: 0 20px; font-size: 14px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg>Nuevo escaneo</a>
+</header>
+
+<section aria-label="Resumen" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 6px; border-color: #1F3D3A; background: #121C1C;">
+<span class="lbl">Espacio recuperable</span>
+<span style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em; color: #2DD4BF;">38.4 GB</span>
+<span class="muted">612 grupos · 1,486 archivos</span>
+<a href="Duplicates.dc.html" style="margin-top: 6px; font-weight: 500; text-decoration: none;">Revisar duplicados →</a>
+</div>
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 6px;">
+<span class="lbl">Archivos indexados</span>
+<span style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em;">24,318</span>
+<span class="muted">23,706 fotos · 612 videos</span>
+</div>
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 6px;">
+<span class="lbl">Personas</span>
+<span style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em;">38</span>
+<span class="muted">12 grupos sin nombre</span>
+<a href="People.dc.html" style="margin-top: 6px; font-weight: 500; text-decoration: none;">Nombrar personas →</a>
+</div>
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 6px;">
+<span class="lbl">Último escaneo</span>
+<span style="font-size: 32px; font-weight: 600; letter-spacing: -0.02em;">hace 2 h</span>
+<span class="muted mono" style="font-size: 12px;">\\NAS\Fotos · 4 min 12 s</span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<div style="display: flex; align-items: center; justify-content: space-between;">
+<h2 class="lbl">Carpetas monitoreadas</h2>
+<button class="btn btn-q" style="height: 30px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Agregar carpeta</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px;">
+
+<article class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; align-items: flex-start; gap: 12px;">
+<div style="width: 36px; height: 36px; border-radius: 8px; background: #1B2024; color: #9AA4AC; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"></rect><rect x="3" y="13" width="18" height="7" rx="1.5"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex-grow: 1;">
+<span class="mono" style="font-weight: 500;">\\NAS\Fotos</span>
+<span class="chip" style="align-self: flex-start;">Red · SMB</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6EE7B7;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #4ADE80;"></span>Conectado</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Archivos</span><span style="font-weight: 600;">18,904</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Tamaño</span><span style="font-weight: 600;">412 GB</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Recuperable</span><span style="font-weight: 600; color: #2DD4BF;">29.1 GB</span></div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232A2F; padding-top: 12px;">
+<span class="dim" style="font-size: 12px;">Escaneada hoy, 10:42</span>
+<a href="Scan.dc.html" class="btn" style="height: 30px; font-size: 12px;">Escanear</a>
+</div>
+</article>
+
+<article class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; align-items: flex-start; gap: 12px;">
+<div style="width: 36px; height: 36px; border-radius: 8px; background: #1B2024; color: #9AA4AC; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex-grow: 1;">
+<span class="mono" style="font-weight: 500;">D:\Fotos\iPhone</span>
+<span class="chip" style="align-self: flex-start;">Local · NTFS</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6EE7B7;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #4ADE80;"></span>Disponible</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Archivos</span><span style="font-weight: 600;">4,210</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Tamaño</span><span style="font-weight: 600;">96 GB</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><span class="dim" style="font-size: 11px;">Recuperable</span><span style="font-weight: 600; color: #2DD4BF;">7.8 GB</span></div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232A2F; padding-top: 12px;">
+<span class="dim" style="font-size: 12px;">Escaneada ayer, 21:15</span>
+<a href="Scan.dc.html" class="btn" style="height: 30px; font-size: 12px;">Escanear</a>
+</div>
+</article>
+
+<article class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; align-items: flex-start; gap: 12px;">
+<div style="width: 36px; height: 36px; border-radius: 8px; background: #1B2024; color: #9AA4AC; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"></rect><rect x="3" y="13" width="18" height="7" rx="1.5"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex-grow: 1;">
+<span class="mono" style="font-weight: 500;">\\NAS\Videos</span>
+<span class="chip" style="align-self: flex-start;">Red · SMB</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #F5C46E;"><span style="width: 7px; height: 7px; border-radius: 50%; background: #F5B54A;"></span>Sin conexión</span>
+</div>
+<p class="muted" style="font-size: 12px;">No se pudo acceder al recurso compartido. Los resultados del último escaneo (hace 6 días) siguen disponibles.</p>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #232A2F; padding-top: 12px;">
+<span class="dim" style="font-size: 12px;">1,204 archivos · 1.2 TB</span>
+<button class="btn" style="height: 30px; font-size: 12px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"></path><path d="M20 3v5h-5"></path></svg>Reintentar</button>
+</div>
+</article>
+
+<button style="border: 1px dashed #2E363C; background: transparent; border-radius: 8px; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #9AA4AC; font: 500 13px Inter, sans-serif; cursor: pointer;">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 20px; height: 20px;"><path d="M12 5v14M5 12h14"></path></svg>
+Agregar carpeta
+<span class="dim" style="font-size: 12px; font-weight: 400;">Local o ruta de red <span class="mono">\\servidor\recurso</span></span>
+</button>
+</div>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px;">
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 16px;">
+<h2 class="lbl">Composición de la biblioteca</h2>
+<div role="img" aria-label="HEIC 31%, JPEG 48%, RAW 9%, Video 12%" style="display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px;">
+<div style="width: 48%; background: #3F6FD1;"></div>
+<div style="width: 31%; background: #2DD4BF;"></div>
+<div style="width: 9%; background: #F0A93B;"></div>
+<div style="width: 12%; background: #A78BFA;"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px;">
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 2px; background: #3F6FD1;"></span>JPEG / PNG<span class="muted" style="margin-left: auto;">11,672</span></div>
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 2px; background: #2DD4BF;"></span>HEIC / HEIF<span class="muted" style="margin-left: auto;">7,538</span></div>
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 2px; background: #F0A93B;"></span>RAW (DNG, CR3, NEF)<span class="muted" style="margin-left: auto;">2,190</span></div>
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 2px; background: #A78BFA;"></span>Video (MOV, MP4)<span class="muted" style="margin-left: auto;">2,918</span></div>
+</div>
+<p class="dim" style="font-size: 12px;">Incluye 2,306 Live Photos (HEIC + MOV), contadas como una unidad.</p>
+</div>
+
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 4px;">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+<h2 class="lbl">Actividad reciente</h2>
+<a href="History.dc.html" style="font-size: 12px; text-decoration: none;">Ver historial</a>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #1F252A;">
+<span style="width: 28px; height: 28px; border-radius: 6px; background: #2A1A1A; color: #FF8A8A; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></span>
+<div style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0;"><span>214 archivos a cuarentena · 6.2 GB</span><span class="dim" style="font-size: 12px;">Ayer, 19:08 · \\NAS\Fotos</span></div>
+<button class="btn btn-q" style="height: 28px; font-size: 12px;">Deshacer</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #1F252A;">
+<span style="width: 28px; height: 28px; border-radius: 6px; background: #1A2330; color: #8FB0F0; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span>
+<div style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0;"><span>1,032 archivos renombrados</span><span class="dim" style="font-size: 12px;">25 nov, 13:40 · D:\Fotos\iPhone</span></div>
+<button class="btn btn-q" style="height: 28px; font-size: 12px;">Deshacer</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0;">
+<span style="width: 28px; height: 28px; border-radius: 6px; background: #17292A; color: #2DD4BF; display: flex; align-items: center; justify-content: center;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path></svg></span>
+<div style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0;"><span>Reconocimiento facial completado · 38 personas</span><span class="dim" style="font-size: 12px;">24 nov, 02:11 · GPU</span></div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

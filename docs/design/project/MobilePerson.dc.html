@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper Android · Persona</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.m,.m *{box-sizing:border-box}
+.m h1,.m h2,.m p{margin:0}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:48px;height:48px;border:0;border-radius:24px;background:transparent;color:#E6EAED;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;text-decoration:none}
+.t{position:relative;aspect-ratio:1/1;overflow:hidden}
+.bdg{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:3px;background:rgba(10,12,14,.8);color:#E6EAED;font:700 9px/16px Inter,sans-serif;letter-spacing:.04em}
+.seg{display:flex;padding:3px;border-radius:10px;background:#15191C;border:1px solid #232A2F}
+.seg button{flex:1;height:40px;border:0;border-radius:8px;background:transparent;color:#9AA4AC;font:500 14px Inter,sans-serif;cursor:pointer}
+.seg button.on{background:#232A30;color:#E6EAED}
+.nv{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:#9AA4AC;font:500 12px Inter,sans-serif;text-decoration:none;padding-top:12px}
+.nv .pill{width:64px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.nv.on{color:#E6EAED}
+.nv.on .pill{background:#17292A;color:#2DD4BF}
+</style>
+</helmet>
+<div class="m" style="width: 390px; height: 844px; background: #0E1113; color: #E6EAED; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column; overflow: hidden;">
+<header style="padding: 12px 4px 0; display: flex; align-items: center;">
+<a href="MobileGallery.dc.html" class="ib" aria-label="Volver"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+<span style="flex-grow: 1;"></span>
+<button class="ib" aria-label="Editar nombre"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></button>
+<button class="ib" aria-label="Más opciones"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"></path></svg></button>
+</header>
+<section style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 16px 18px;">
+<div style="width: 104px; height: 104px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #0E1113, 0 0 0 5px #2DD4BF;"><svg viewBox="0 0 64 64" aria-hidden="true" style="width: 100%; height: 100%; display: block;"><rect width="64" height="64" fill="#2B3A40"></rect><circle cx="32" cy="26" r="12" fill="#96A08A"></circle><path d="M8 64c2-14 12-21 24-21s22 7 24 21z" fill="#96A08A"></path></svg></div>
+<h1 style="font-size: 24px; font-weight: 600; margin-top: 8px;">Ana</h1>
+<p style="font-size: 13px; color: #9AA4AC;">1,204 fotos · 86 videos</p>
+</section>
+<div style="padding: 0 16px 16px;"><div class="seg" role="tablist"><button class="on" role="tab" aria-selected="true">Fotos</button><button role="tab">Momentos</button></div></div>
+<section style="display: flex; flex-direction: column; gap: 10px; padding: 0 0 16px;">
+<div style="padding: 0 16px; display: flex; justify-content: space-between; align-items: baseline;"><h2 style="font-size: 15px; font-weight: 600;">En videos</h2><span style="font-size: 12px; color: #7C8790;">214 momentos</span></div>
+<div style="display: flex; gap: 10px; padding: 0 16px; overflow: hidden;">
+<sc-for list="{{moments}}" as="v" hint-placeholder-count="3">
+<div style="flex: none; width: 150px; display: flex; flex-direction: column; gap: 6px;">
+<div style="position: relative; height: 96px; border-radius: 8px; overflow: hidden; background: {{v.c}}; display: flex; align-items: center; justify-content: center;">
+<svg viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 64V42l20-12 16 8 22-16 42 26v16z" fill="rgba(0,0,0,.25)"></path></svg>
+<svg viewBox="0 0 24 24" aria-hidden="true" style="position: relative; width: 20px; height: 20px; fill: #fff;"><path d="M7 5v14l11-7z"></path></svg>
+<span style="position: absolute; left: 6px; bottom: 6px; height: 18px; padding: 0 6px; border-radius: 4px; background: #2DD4BF; color: #03201C; font: 600 10px/18px 'JetBrains Mono', monospace;">{{v.t}}</span>
+</div>
+<span style="font-size: 12px; color: #9AA4AC;">{{v.date}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+<div style="flex-grow: 1; overflow: hidden; display: flex; flex-direction: column;">
+<div style="padding: 0 16px 8px; display: flex; align-items: baseline; justify-content: space-between;"><h2 style="font-size: 15px; font-weight: 600;">Julio 2023</h2><span style="font-size: 12px; color: #7C8790;">48 fotos</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;">
+<sc-for list="{{photos}}" as="t" hint-placeholder-count="8">
+<div class="t" style="background: {{t.c}};"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><path d="M0 100V66l20-18 16 12 22-26 42 40v26z" fill="rgba(0,0,0,.25)"></path></svg><sc-if value="{{t.hasB}}" hint-placeholder-val="{{ false }}"><span class="bdg">{{t.b}}</span></sc-if></div>
+</sc-for>
+</div>
+</div>
+<nav aria-label="Navegación" style="height: 80px; flex: none; background: #15191C; border-top: 1px solid #1F252A; display: flex;">
+<a href="MobileGallery.dc.html" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg></span>Galería</a>
+<a href="#" class="nv on"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path></svg></span>Personas</a>
+<a href="#" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg></span>Duplicados</a>
+<a href="#" class="nv"><span class="pill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></span>Ajustes</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cs = ['#4A5A66', '#5C4B3F', '#3E4F4A', '#56523C', '#4F3F55', '#3D4560', '#44503F'];
+    const bs = ['LIVE', '', 'HEIC', '', '', 'RAW', 'LIVE', ''];
+    return {
+      moments: [
+        { t: '0:12', date: '14 may 2023', c: '#3E4F4A' },
+        { t: '0:48', date: '14 may 2023', c: '#41544E' },
+        { t: '0:22', date: '9 ago 2021', c: '#44503F' }
+      ],
+      photos: bs.map((b, i) => ({ c: cs[(i * 3 + 1) % 7], b, hasB: !!b }))
+    };
+  }
+}
+</script>
+</body>
+</html>

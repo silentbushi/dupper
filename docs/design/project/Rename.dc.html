@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Renombrar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-p:hover{background:#5EEAD4;color:#03201C}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn-q:hover{background:#1B2024;color:#E6EAED}
+.card{background:#15191C;border:1px solid #232A2F;border-radius:8px}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.tok{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border-radius:6px;background:#17292A;border:1px solid #1F4A45;color:#5EEAD4;font:500 12px 'JetBrains Mono',monospace}
+.tok button{width:20px;height:20px;border:0;border-radius:4px;background:transparent;color:#5EEAD4;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.tok button:hover{background:#1F3B39}
+.add{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;border:1px dashed #2E363C;background:transparent;color:#9AA4AC;font:500 12px 'JetBrains Mono',monospace;cursor:pointer}
+.add:hover{border-color:#2DD4BF;color:#5EEAD4}
+.src{font-size:11px;font-weight:600;padding:2px 6px;border-radius:4px;background:#1F262B;color:#9AA4AC;white-space:nowrap}
+.row td{padding:9px 12px;border-bottom:1px solid #1F252A;vertical-align:middle}
+.row.cf td{background:rgba(245,181,74,.06)}
+.row.cf .nn{color:#F5C46E}
+.opt{display:flex;align-items:center;gap:10px;font-weight:500;cursor:pointer}
+.opt input{accent-color:#2DD4BF;width:16px;height:16px;margin:0}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="ren" task="none" hint-size="232px,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 20px;">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;">
+<div style="display: flex; flex-direction: column; gap: 4px;">
+<h1 style="font-size: 22px; font-weight: 600; letter-spacing: -0.01em;">Renombrar y organizar</h1>
+<p class="muted"><span class="mono">D:\Fotos\iPhone</span> · 1,032 archivos seleccionados</p>
+</div>
+<div style="display: flex; gap: 8px;">
+<button class="btn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>Deshacer último</button>
+<button class="btn btn-p"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Aplicar a 1,032 archivos</button>
+</div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch;">
+<section class="card" style="flex: 2 1 520px; min-width: 0; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<span class="lbl">Plantilla de nombre</span>
+<div style="min-height: 48px; padding: 9px; border-radius: 8px; border: 1px solid #2DD4BF; background: #0F1315; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+<sc-for list="{{toks}}" as="t" hint-placeholder-count="2">
+<sc-if value="{{t.sep}}" hint-placeholder-val="{{ false }}"><span class="mono dim">_</span></sc-if>
+<span class="tok">{{t.label}}<button aria-label="Quitar" onClick="{{t.remove}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 12px; height: 12px;"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></span>
+</sc-for>
+<span class="mono dim">.{ext}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+<span class="dim" style="font-size: 12px; margin-right: 4px;">Insertar:</span>
+<sc-for list="{{palette}}" as="p" hint-placeholder-count="5">
+<button class="add" onClick="{{p.add}}">+ {{p.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<span class="lbl">Carpetas de destino</span>
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+<span class="tok">{fecha:%Y}</span><span class="mono dim">/</span><span class="tok">{fecha:%m}</span><span class="mono dim">/</span>
+<span class="dim" style="font-size: 12px; margin-left: 8px;">→ <span class="mono">D:\Fotos\iPhone\2023\07\</span></span>
+</div>
+</div>
+<div class="mono" style="font-size: 12px; padding: 10px 12px; border-radius: 8px; background: #0F1315; color: #9AA4AC; overflow-wrap: anywhere;">Ejemplo: <span style="color: #E6EAED;">2023/07/{{example}}</span></div>
+</section>
+
+<section class="card" style="flex: 1 1 280px; min-width: 0; padding: 18px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<span class="lbl">Fuente de la fecha (en orden)</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px;"><span class="src">EXIF</span>→<span class="src">QuickTime</span>→<span class="src">Nombre</span>→<span class="src">Fecha mod.</span></div>
+</div>
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px;">
+<legend class="lbl" style="margin-bottom: 10px;">Si hay conflicto</legend>
+<label class="opt"><input type="radio" name="cf" checked>Agregar sufijo <span class="mono dim" style="font-weight: 400;">_2, _3…</span></label>
+<label class="opt"><input type="radio" name="cf">Saltar el archivo</label>
+<label class="opt" style="color: #7C8790; cursor: not-allowed;"><input type="radio" name="cf" disabled>Sobrescribir (no permitido)</label>
+</fieldset>
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px;">
+<legend class="lbl" style="margin-bottom: 10px;">Mantener juntos</legend>
+<label class="opt"><input type="checkbox" checked>Live Photos (HEIC + MOV)</label>
+<label class="opt"><input type="checkbox" checked>Sidecars (.xmp, .aae)</label>
+<label class="opt"><input type="checkbox" checked>Parejas RAW + JPEG</label>
+</fieldset>
+</section>
+</div>
+
+<section class="card" style="display: flex; flex-direction: column; min-width: 0;">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #232A2F;">
+<span class="lbl" style="flex-grow: 1;">Vista previa · 10 de 1,032</span>
+<sc-if value="{{hasConflicts}}" hint-placeholder-val="{{ true }}">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #F5C46E;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg>{{conflicts}} conflictos · agrega {secuencia} o se usará sufijo</span>
+</sc-if>
+<sc-if value="{{noConflicts}}" hint-placeholder-val="{{ false }}">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #6EE7B7;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 14px; height: 14px;"><path d="m5 12 5 5 9-10"></path></svg>Sin conflictos</span>
+</sc-if>
+</div>
+<div style="overflow-x: auto;">
+<table style="width: 100%; border-collapse: collapse; min-width: 760px;">
+<thead><tr style="text-align: left;">
+<th class="lbl" style="padding: 10px 12px; font-weight: 600;">Nombre actual</th>
+<th aria-label="cambia a" style="width: 24px;"></th>
+<th class="lbl" style="padding: 10px 12px; font-weight: 600;">Nombre nuevo</th>
+<th class="lbl" style="padding: 10px 12px; font-weight: 600;">Fecha de</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+<tr class="{{r.cls}}">
+<td><div style="display: flex; flex-direction: column;"><span class="mono" style="font-size: 12px;">{{r.old}}</span><sc-if value="{{r.hasPair}}" hint-placeholder-val="{{ false }}"><span class="mono dim" style="font-size: 11px;">+ {{r.pair}}</span></sc-if></div></td>
+<td class="dim">→</td>
+<td><span class="mono nn" style="font-size: 12px;"><span class="dim">{{r.dir}}</span>{{r.nn}}</span></td>
+<td><span class="src">{{r.src}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const toks = st.toks ?? ['fecha', 'camara'];
+    const L = { fecha: '{fecha:%Y-%m-%d_%H%M%S}', camara: '{cámara}', seq: '{secuencia:03}', orig: '{original}', persona: '{persona}' };
+    const files = [
+      { old: 'IMG_4821.HEIC', pair: 'IMG_4821.MOV', d: '2023-07-14_182205', y: '2023/07/', cam: 'iPhone14Pro', ext: 'heic', src: 'EXIF', p: 'Ana' },
+      { old: 'IMG_4822.HEIC', pair: 'IMG_4822.MOV', d: '2023-07-14_182205', y: '2023/07/', cam: 'iPhone14Pro', ext: 'heic', src: 'EXIF', p: 'Ana' },
+      { old: 'IMG_4823.HEIC', d: '2023-07-14_182205', y: '2023/07/', cam: 'iPhone14Pro', ext: 'heic', src: 'EXIF', p: 'Ana' },
+      { old: 'IMG_4830.HEIC', d: '2023-07-14_183410', y: '2023/07/', cam: 'iPhone14Pro', ext: 'heic', src: 'EXIF', p: 'Luis' },
+      { old: 'DSC_0192.NEF', pair: 'DSC_0192.xmp', d: '2019-09-21_170512', y: '2019/09/', cam: 'NikonD750', ext: 'nef', src: 'EXIF', p: 'Ana' },
+      { old: 'DSC_0192.JPG', d: '2019-09-21_170512', y: '2019/09/', cam: 'NikonD750', ext: 'jpg', src: 'EXIF', p: 'Ana' },
+      { old: 'VID_20230514_193201.mp4', d: '2023-05-14_193201', y: '2023/05/', cam: 'Pixel7', ext: 'mp4', src: 'QuickTime', p: 'Luis' },
+      { old: 'WhatsApp Image 2022-03-04 at 10.15.22.jpeg', d: '2022-03-04_101522', y: '2022/03/', cam: '', ext: 'jpg', src: 'Nombre', p: '' },
+      { old: 'IMG_0331.DNG', d: '2024-01-02_121004', y: '2024/01/', cam: 'iPhone15Pro', ext: 'dng', src: 'EXIF', p: '' },
+      { old: 'Captura.png', d: '2021-03-02_160311', y: '2021/03/', cam: '', ext: 'png', src: 'Fecha mod.', p: '' }
+    ];
+    let seq = 0;
+    const names = files.map((f) => {
+      seq++;
+      const parts = toks.map((t) => t === 'fecha' ? f.d : t === 'camara' ? f.cam : t === 'seq' ? String(seq).padStart(3, '0') : t === 'orig' ? f.old.replace(/\.[^.]+$/, '') : f.p).filter(Boolean);
+      return (parts.join('_') || 'sin_nombre') + '.' + f.ext;
+    });
+    const seen = {};
+    let conflicts = 0;
+    const rows = files.map((f, i) => {
+      const key = f.y + names[i];
+      seen[key] = (seen[key] || 0) + 1;
+      let nn = names[i];
+      const cf = seen[key] > 1;
+      if (cf) { conflicts++; nn = nn.replace(/(\.[^.]+)$/, '_' + seen[key] + '$1'); }
+      return { old: f.old, pair: f.pair || '', hasPair: !!f.pair, dir: f.y, nn, src: f.src, cls: 'row' + (cf ? ' cf' : '') };
+    });
+    return {
+      toks: toks.map((t, i) => ({ label: L[t], sep: i > 0, remove: () => this.setState({ toks: toks.filter((_, j) => j !== i) }) })),
+      palette: ['fecha', 'camara', 'seq', 'orig', 'persona'].filter((k) => toks.indexOf(k) < 0).map((k) => ({ label: L[k], add: () => this.setState({ toks: toks.concat([k]) }) })),
+      rows, conflicts, hasConflicts: conflicts > 0, noConflicts: conflicts === 0,
+      example: names[0]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+/target
+*.db
+*.db-wal
+*.db-shm
+
+# Scan reports list personal file paths; never commit them.
+reporte*.json
+dupper-report*.json

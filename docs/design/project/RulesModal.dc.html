@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Reglas de auto-selección</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#232A30;color:#E6EAED}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-p:hover{background:#5EEAD4;color:#03201C}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.btn-q:hover{background:#1B2024;color:#E6EAED}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.rule{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #2A3137;border-radius:8px;background:#1A1F23}
+.rule.off{background:transparent;border-style:dashed}
+.rule.off .rt{color:#7C8790}
+.num{width:22px;height:22px;border-radius:6px;background:#17292A;color:#5EEAD4;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.rule.off .num{background:#1F262B;color:#7C8790}
+.mv{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:transparent;color:#9AA4AC;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.mv:hover{background:#232A30;color:#E6EAED}
+.sw{position:relative;width:34px;height:20px;border-radius:10px;border:0;background:#2E363C;cursor:pointer;flex:none;padding:0}
+.sw span{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#9AA4AC}
+.sw.on{background:#2DD4BF}
+.sw.on span{left:17px;background:#03201C}
+a{color:#2DD4BF}a:hover{color:#5EEAD4}
+</style>
+</helmet>
+<div class="ui" style="position: relative; display: flex; flex-wrap: wrap; min-height: 100vh; background: #0E1113;">
+<div style="flex: 0 0 232px; display: flex;"><dc-import name="Sidebar" active="dup" task="none" hint-size="232px,900px"></dc-import></div>
+<main aria-hidden="true" style="flex: 999 1 560px; min-width: 0; padding: 28px; display: flex; flex-direction: column; gap: 16px;">
+<div style="height: 28px; width: 200px; border-radius: 6px; background: #1B2024;"></div>
+<div style="height: 36px; border-radius: 8px; background: #15191C;"></div>
+<div style="display: flex; gap: 16px; flex-grow: 1;">
+<div style="width: 300px; border-radius: 8px; background: #15191C;"></div>
+<div style="flex-grow: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;"><div style="border-radius: 8px; background: #2A3640;"></div><div style="border-radius: 8px; background: #2A3640;"></div></div>
+</div>
+</main>
+
+<div style="position: absolute; inset: 0; background: rgba(4,6,7,0.72); display: flex; align-items: center; justify-content: center; padding: 24px;">
+<section role="dialog" aria-modal="true" aria-labelledby="rt" style="width: 100%; max-width: 640px; background: #15191C; border: 1px solid #2A3137; border-radius: 12px; box-shadow: 0 24px 64px rgba(0,0,0,0.5); display: flex; flex-direction: column;">
+<header style="padding: 20px 20px 14px; display: flex; align-items: flex-start; gap: 12px;">
+<div style="display: flex; flex-direction: column; gap: 4px; flex-grow: 1;">
+<h2 id="rt" style="font-size: 17px; font-weight: 600;">Reglas de auto-selección</h2>
+<p class="muted">En cada grupo se conserva el archivo que gane según este orden; el resto se marca para borrar. Arrastra para cambiar la prioridad.</p>
+</div>
+<a href="Duplicates.dc.html" class="mv" aria-label="Cerrar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
+</header>
+
+<ol style="list-style: none; margin: 0; padding: 0 20px; display: flex; flex-direction: column; gap: 6px;">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="6">
+<li class="{{r.cls}}">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #5A646C; cursor: grab;"><circle cx="9" cy="6" r="1" fill="currentColor"></circle><circle cx="15" cy="6" r="1" fill="currentColor"></circle><circle cx="9" cy="12" r="1" fill="currentColor"></circle><circle cx="15" cy="12" r="1" fill="currentColor"></circle><circle cx="9" cy="18" r="1" fill="currentColor"></circle><circle cx="15" cy="18" r="1" fill="currentColor"></circle></svg>
+<span class="num">{{r.n}}</span>
+<div style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0;">
+<span class="rt" style="font-weight: 500;">{{r.t}}</span>
+<span class="dim" style="font-size: 12px;">{{r.d}}</span>
+</div>
+<button class="mv" aria-label="Subir prioridad" onClick="{{r.up}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></button>
+<button class="mv" aria-label="Bajar prioridad" onClick="{{r.down}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<button class="{{r.swc}}" role="switch" aria-checked="{{r.on}}" aria-label="Activar regla" onClick="{{r.toggle}}"><span></span></button>
+</li>
+</sc-for>
+</ol>
+
+<div style="margin: 16px 20px 0; padding: 14px; border-radius: 8px; background: #0F1315; border: 1px solid #232A2F; display: flex; flex-direction: column; gap: 10px;">
+<span class="lbl">Vista previa (simulación, no se borra nada)</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;">
+<div style="display: flex; flex-direction: column;"><span class="dim" style="font-size: 11px;">Grupos afectados</span><span style="font-size: 18px; font-weight: 600;">481</span></div>
+<div style="display: flex; flex-direction: column;"><span class="dim" style="font-size: 11px;">Archivos marcados</span><span style="font-size: 18px; font-weight: 600;">1,128</span></div>
+<div style="display: flex; flex-direction: column;"><span class="dim" style="font-size: 11px;">Espacio a liberar</span><span style="font-size: 18px; font-weight: 600; color: #2DD4BF;">31.6 GB</span></div>
+</div>
+<div style="display: flex; height: 6px; border-radius: 3px; overflow: hidden; gap: 2px;"><div style="width: 58%; background: #2DD4BF;"></div><div style="width: 27%; background: #3F6FD1;"></div><div style="width: 15%; background: #4A545B;"></div></div>
+<span class="dim" style="font-size: 12px;">Decidido por: resolución 58% · carpeta preferida 27% · desempate por nombre 15%</span>
+</div>
+
+<div style="margin: 12px 20px 0; padding: 12px; border-radius: 8px; background: #221B10; border: 1px solid #4A3A1C; display: flex; gap: 10px; color: #F5D9A3;">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #F5B54A; margin-top: 1px;"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px;">
+<span style="font-weight: 600;">Solo duplicados exactos</span>
+<span>Los 131 grupos de similares no se tocan: siempre requieren revisión manual. Las parejas RAW + JPEG y las Live Photos se tratan como una unidad.</span>
+</div>
+</div>
+
+<footer style="padding: 16px 20px 20px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+<button class="btn btn-q" style="margin-right: auto;">Restablecer orden</button>
+<a href="Duplicates.dc.html" class="btn">Cancelar</a>
+<a href="Duplicates.dc.html" class="btn btn-p">Marcar 1,128 archivos</a>
+</footer>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  base() {
+    return {
+      res: { t: 'Mayor resolución', d: 'Conserva el archivo con más píxeles' },
+      bit: { t: 'Mayor bitrate', d: 'Solo videos: mejor calidad de codificación' },
+      exif: { t: 'Tiene EXIF', d: 'Prefiere archivos con fecha y cámara originales' },
+      old: { t: 'Fecha más antigua', d: 'El primer archivo suele ser el original' },
+      fold: { t: 'Carpeta preferida', d: '\\\\NAS\\Fotos\\Originales' },
+      name: { t: 'Nombre más corto', d: 'Evita “IMG_4821 (1).HEIC” y similares' }
+    };
+  }
+  renderVals() {
+    const st = this.state || {};
+    const order = st.order ?? ['res', 'bit', 'exif', 'old', 'fold', 'name'];
+    const off = st.off ?? { old: true };
+    const B = this.base();
+    const move = (i, dir) => {
+      const j = i + dir;
+      if (j < 0 || j >= order.length) return;
+      const o = order.slice();
+      const t = o[i]; o[i] = o[j]; o[j] = t;
+      this.setState({ order: o });
+    };
+    let n = 0;
+    const rules = order.map((k, i) => {
+      const on = !off[k];
+      if (on) n++;
+      return {
+        t: B[k].t, d: B[k].d, on: on ? 'true' : 'false', n: on ? String(n) : '–',
+        cls: 'rule' + (on ? '' : ' off'), swc: 'sw' + (on ? ' on' : ''),
+        up: () => move(i, -1), down: () => move(i, 1),
+        toggle: () => this.setState({ off: { ...off, [k]: on } })
+      };
+    });
+    return { rules };
+  }
+}
+</script>
+</body>
+</html>

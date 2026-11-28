@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dupper · Estados y componentes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#0E1113}
+.ui,.ui *{box-sizing:border-box}
+.ui{font-family:Inter,system-ui,sans-serif;color:#E6EAED;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.ui h1,.ui h2,.ui h3,.ui p{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:8px;border:1px solid #2A3137;background:#1B2024;color:#E6EAED;font:500 13px/1 Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.btn-p{background:#2DD4BF;border-color:#2DD4BF;color:#03201C;font-weight:600}
+.btn-d{background:#C83232;border-color:#C83232;color:#fff;font-weight:600}
+.btn-d:disabled{background:#3A2222;border-color:#3A2222;color:#B88;cursor:not-allowed}
+.btn-q{background:transparent;border-color:transparent;color:#9AA4AC}
+.muted{color:#9AA4AC}.dim{color:#7C8790}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#7C8790}
+.pn{background:#15191C;border:1px solid #232A2F;border-radius:8px;padding:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;min-height:300px}
+.eic{width:56px;height:56px;border-radius:12px;background:#1B2024;display:flex;align-items:center;justify-content:center;color:#9AA4AC}
+.sk{background:#1D2327;border-radius:6px}
+.tk{border:1px solid #232A2F;background:#111517;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;width:100%}
+.dlg{background:#15191C;border:1px solid #2A3137;border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.5);display:flex;flex-direction:column;text-align:left}
+</style>
+</helmet>
+<div class="ui" style="width: 1440px; height: 1240px; padding: 48px; background: #0E1113; display: flex; flex-direction: column; gap: 28px;">
+
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Estados vacíos</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<div class="pn">
+<div class="eic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M12 10v6M9 13h6"></path></svg></div>
+<h3 style="font-size: 16px; font-weight: 600;">Agrega tu primera carpeta</h3>
+<p class="muted" style="max-width: 300px;">Elige una carpeta local o una ruta de red como <span class="mono">\\NAS\fotos</span>. Nada se modifica hasta que tú lo confirmes.</p>
+<button class="btn btn-p" style="margin-top: 4px;">Agregar carpeta</button>
+</div>
+<div class="pn">
+<div class="eic" style="background: #17292A; color: #2DD4BF;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><path d="m5 12 5 5 9-10"></path></svg></div>
+<h3 style="font-size: 16px; font-weight: 600;">Sin duplicados</h3>
+<p class="muted" style="max-width: 300px;"><span class="mono">D:\Fotos\iPhone</span> está limpia. Revisamos 4,210 archivos con el umbral “Muy similar”.</p>
+<button class="btn" style="margin-top: 4px;">Probar umbral más amplio</button>
+</div>
+<div class="pn">
+<div class="eic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><rect x="4" y="6" width="16" height="12" rx="2"></rect><path d="M8 10h2v4H8zM14 10h2v4h-2zM2 10h2M2 14h2M20 10h2M20 14h2"></path></svg></div>
+<h3 style="font-size: 16px; font-weight: 600;">Personas requiere GPU NVIDIA</h3>
+<p class="muted" style="max-width: 300px;">El reconocimiento facial se ejecuta solo en el PC principal. Aquí verás los resultados cuando se sincronicen.</p>
+<span class="mono dim" style="font-size: 11px;">CUDA no detectado</span>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Carga · lista de grupos</h2>
+<div class="pn" style="align-items: stretch; justify-content: flex-start; text-align: left; padding: 14px; gap: 6px; min-height: 340px;" aria-busy="true" aria-label="Cargando">
+<div style="display: flex; gap: 10px; align-items: center; padding: 8px;"><div class="sk" style="width: 44px; height: 44px;"></div><div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="height: 10px; width: 70%;"></div><div class="sk" style="height: 8px; width: 40%;"></div></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 8px; opacity: 0.8;"><div class="sk" style="width: 44px; height: 44px;"></div><div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="height: 10px; width: 55%;"></div><div class="sk" style="height: 8px; width: 35%;"></div></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 8px; opacity: 0.6;"><div class="sk" style="width: 44px; height: 44px;"></div><div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="height: 10px; width: 65%;"></div><div class="sk" style="height: 8px; width: 30%;"></div></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 8px; opacity: 0.4;"><div class="sk" style="width: 44px; height: 44px;"></div><div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="height: 10px; width: 50%;"></div><div class="sk" style="height: 8px; width: 38%;"></div></div></div>
+<div style="display: flex; gap: 10px; align-items: center; padding: 8px; opacity: 0.25;"><div class="sk" style="width: 44px; height: 44px;"></div><div style="flex-grow: 1; display: flex; flex-direction: column; gap: 6px;"><div class="sk" style="height: 10px; width: 60%;"></div><div class="sk" style="height: 8px; width: 28%;"></div></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Carga · miniaturas</h2>
+<div class="pn" style="align-items: stretch; justify-content: flex-start; padding: 14px; min-height: 340px;" aria-busy="true" aria-label="Generando miniaturas">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;">
+<div style="aspect-ratio: 1 / 1; border-radius: 6px; background: #4A5A66;"></div><div style="aspect-ratio: 1 / 1; border-radius: 6px; background: #5C4B3F;"></div><div style="aspect-ratio: 1 / 1; border-radius: 6px; background: #3E4F4A;"></div><div class="sk" style="aspect-ratio: 1 / 1;"></div>
+<div class="sk" style="aspect-ratio: 1 / 1;"></div><div class="sk" style="aspect-ratio: 1 / 1;"></div><div class="sk" style="aspect-ratio: 1 / 1;"></div><div class="sk" style="aspect-ratio: 1 / 1;"></div>
+<div class="sk" style="aspect-ratio: 1 / 1; opacity: .6;"></div><div class="sk" style="aspect-ratio: 1 / 1; opacity: .6;"></div><div class="sk" style="aspect-ratio: 1 / 1; opacity: .6;"></div><div class="sk" style="aspect-ratio: 1 / 1; opacity: .6;"></div>
+</div>
+<p class="dim" style="font-size: 12px; text-align: center;">Generando miniaturas · 3 de 48 · vista previa embebida del RAW</p>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Error recuperable · NAS</h2>
+<div class="pn" style="min-height: 340px;">
+<div class="eic" style="background: #221B10; color: #F5B54A;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01"></path><path d="M3 3l18 18"></path></svg></div>
+<h3 style="font-size: 16px; font-weight: 600;">Se perdió la conexión con el NAS</h3>
+<p class="muted" style="max-width: 300px;">Reintentando <span class="mono">\\NAS\Fotos</span> · intento 2 de 5. El escaneo se reanudará donde se quedó (11,720 de 18,904).</p>
+<div style="display: flex; gap: 8px;"><button class="btn">Reintentar ahora</button><button class="btn btn-q">Pausar</button></div>
+</div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 16px; align-items: start;">
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Confirmación destructiva</h2>
+<section class="dlg" role="dialog" aria-labelledby="c1">
+<div style="padding: 20px; display: flex; gap: 14px;">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #2A1A1A; color: #FF8A8A; display: flex; align-items: center; justify-content: center; flex: none;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 20px; height: 20px;"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></div>
+<div style="display: flex; flex-direction: column; gap: 10px;">
+<h3 id="c1" style="font-size: 16px; font-weight: 600;">¿Mover 214 archivos a la papelera?</h3>
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;">
+<span style="display: flex; justify-content: space-between; gap: 16px;"><span class="muted">182 en NAS → <span class="mono">.dupper-trash</span></span><span>5.4 GB</span></span>
+<span style="display: flex; justify-content: space-between; gap: 16px;"><span class="muted">32 locales → Papelera de Windows</span><span>0.8 GB</span></span>
+<span style="display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid #232A2F; padding-top: 6px; font-weight: 600;"><span>Total a liberar</span><span>6.2 GB</span></span>
+</div>
+<p class="dim" style="font-size: 12px;">Se conserva 1 copia por grupo. Puedes deshacerlo desde Historial durante 30 días.</p>
+</div>
+</div>
+<div style="padding: 0 20px 20px; display: flex; justify-content: flex-end; gap: 8px;"><button class="btn">Cancelar</button><button class="btn btn-d">Mover a papelera</button></div>
+</section>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Confirmación irreversible</h2>
+<section class="dlg" role="dialog" aria-labelledby="c2">
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 12px;">
+<h3 id="c2" style="font-size: 16px; font-weight: 600;">Vaciar la cuarentena del NAS</h3>
+<div style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #2A1515; border: 1px solid #5C2B2B; color: #FFC2C2; font-size: 12px;">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF8A8A;"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+<span>Se eliminarán de forma permanente 214 archivos (6.2 GB). Esta acción no se puede deshacer.</span>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px;"><span class="muted" style="font-size: 12px;">Escribe <span class="mono" style="color: #E6EAED;">VACIAR</span> para confirmar</span><input value="VAC" aria-label="Confirmación" style="height: 36px; border-radius: 8px; border: 1px solid #2A3137; background: #0F1315; color: #E6EAED; padding: 0 12px; font: 500 13px 'JetBrains Mono', monospace;"></label>
+</div>
+<div style="padding: 0 20px 20px; display: flex; justify-content: flex-end; gap: 8px;"><button class="btn">Cancelar</button><button class="btn btn-d" disabled>Eliminar para siempre</button></div>
+</section>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 class="lbl">Tarea en segundo plano · variantes</h2>
+<div class="tk">
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2DD4BF; box-shadow: 0 0 0 3px rgba(45,212,191,.18);"></span><span style="font-size: 12px; font-weight: 600;">Escaneando · Hash</span><span class="mono dim" style="margin-left: auto; font-size: 11px;">62%</span></div>
+<div style="height: 4px; border-radius: 2px; background: #232A2F;"><div style="width: 62%; height: 4px; border-radius: 2px; background: #2DD4BF;"></div></div>
+<span class="dim" style="font-size: 11px;">1,240 arch/s · 108 MB/s · ETA 3 min</span>
+</div>
+<div class="tk">
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #A78BFA;"></span><span style="font-size: 12px; font-weight: 600;">Caras en videos · GPU</span><span class="mono dim" style="margin-left: auto; font-size: 11px;">61/212</span></div>
+<div style="height: 4px; border-radius: 2px; background: #232A2F;"><div style="width: 29%; height: 4px; border-radius: 2px; background: #A78BFA;"></div></div>
+<span class="dim" style="font-size: 11px;">NVDEC · lote 64 · 31 GB VRAM libres</span>
+</div>
+<div class="tk" style="border-color: #3A3220; background: #1A1812;">
+<div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F5B54A;"></span><span style="font-size: 12px; font-weight: 600;">En pausa</span><button class="btn btn-q" style="margin-left: auto; height: 24px; padding: 0 8px; font-size: 11px; color: #F5C46E;">Reanudar</button></div>
+</div>
+<div class="tk" style="border-color: #1F4A45; background: #121C1C;">
+<div style="display: flex; align-items: center; gap: 8px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #2DD4BF; width: 14px; height: 14px;"><path d="m5 12 5 5 9-10"></path></svg><span style="font-size: 12px; font-weight: 600;">Escaneo completo</span><button class="btn btn-q" style="margin-left: auto; height: 24px; padding: 0 8px; font-size: 11px; color: #5EEAD4;">Ver 612 grupos</button></div>
+</div>
+<div class="tk" style="border-color: #5C2B2B; background: #1C1414;">
+<div style="display: flex; align-items: center; gap: 8px;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="color: #FF8A8A; width: 14px; height: 14px;"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg><span style="font-size: 12px; font-weight: 600;">Error · NAS no responde</span><button class="btn btn-q" style="margin-left: auto; height: 24px; padding: 0 8px; font-size: 11px;">Detalles</button></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: #E6EAED; color: #11181C; box-shadow: 0 8px 24px rgba(0,0,0,.4);" role="status">
+<span style="font-weight: 500; flex-grow: 1;">214 archivos movidos · 6.2 GB</span>
+<button style="border: 0; background: transparent; color: #0F8A7E; font: 600 13px Inter, sans-serif; cursor: pointer;">Deshacer</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
