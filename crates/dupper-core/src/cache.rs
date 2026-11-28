@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{FileEntry, Result, VideoFingerprint, VideoMeta};
+use crate::{FileEntry, ImageMeta, Result, VideoFingerprint, VideoMeta};
 
 /// Hashes known for a file whose size and mtime haven't changed since they were computed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -61,9 +61,78 @@ impl HashCache {
                 codec       TEXT NOT NULL,
                 frames      BLOB NOT NULL,
                 flat_mask   INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS images (
+                path       TEXT PRIMARY KEY,
+                size       INTEGER NOT NULL,
+                mtime      INTEGER NOT NULL,
+                fp_version INTEGER NOT NULL,
+                width      INTEGER NOT NULL,
+                height     INTEGER NOT NULL,
+                taken_at   TEXT,
+                camera     TEXT,
+                phash      INTEGER
             );",
         )?;
         Ok(Self { conn })
+    }
+
+    /// Cached metadata and pHash (`None` for flat images) for `file`, if computed by
+    /// algorithm `version` and the file hasn't changed since.
+    pub fn get_image(
+        &self,
+        file: &FileEntry,
+        version: i64,
+    ) -> Result<Option<(ImageMeta, Option<u64>)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT width, height, taken_at, camera, phash FROM images
+             WHERE path = ?1 AND size = ?2 AND mtime = ?3 AND fp_version = ?4",
+        )?;
+        let row = stmt
+            .query_row(
+                params![path_key(&file.path), file.size as i64, file.mtime, version],
+                |r| {
+                    let meta = ImageMeta {
+                        width: r.get(0)?,
+                        height: r.get(1)?,
+                        taken_at: r.get(2)?,
+                        camera: r.get(3)?,
+                    };
+                    Ok((meta, r.get::<_, Option<i64>>(4)?.map(|h| h as u64)))
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn put_images<'a>(
+        &mut self,
+        version: i64,
+        items: impl IntoIterator<Item = (&'a FileEntry, &'a ImageMeta, Option<u64>)>,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO images
+                 (path, size, mtime, fp_version, width, height, taken_at, camera, phash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )?;
+            for (file, meta, phash) in items {
+                stmt.execute(params![
+                    path_key(&file.path),
+                    file.size as i64,
+                    file.mtime,
+                    version,
+                    meta.width,
+                    meta.height,
+                    meta.taken_at,
+                    meta.camera,
+                    phash.map(|h| h as i64),
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Cached metadata and fingerprint for `file`, if computed by algorithm `version`
@@ -219,6 +288,7 @@ mod tests {
             mtime,
             kind: MediaKind::Image,
             video: None,
+            image: None,
         }
     }
 
@@ -329,6 +399,25 @@ mod tests {
         cache.put_videos(1, [(&f, &meta, &fp)]).unwrap();
 
         assert_eq!(cache.get_video(&f, 1).unwrap(), Some((meta, fp)));
+
+        let img = ImageMeta {
+            width: 4032,
+            height: 3024,
+            taken_at: Some("2024-05-01 10:00:00".into()),
+            camera: None,
+        };
+        cache.put_images(1, [(&f, &img, Some(u64::MAX))]).unwrap();
+        assert_eq!(
+            cache.get_image(&f, 1).unwrap(),
+            Some((img.clone(), Some(u64::MAX)))
+        );
+        cache.put_images(1, [(&f, &img, None)]).unwrap();
+        assert_eq!(
+            cache.get_image(&f, 1).unwrap(),
+            Some((img, None)),
+            "flat image"
+        );
+        assert_eq!(cache.get_image(&f, 2).unwrap(), None);
         assert_eq!(
             cache.get_video(&f, 2).unwrap(),
             None,

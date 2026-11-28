@@ -9,9 +9,10 @@ use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use dupper_core::{HashCache, MediaKind, ScanError, ScanOptions, scan, storage};
 use dupper_dedup::{
-    DupGroup, ExactStats, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_videos,
+    DupGroup, ExactStats, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_images,
+    merge_similar_videos,
 };
-use dupper_media::{Ffmpeg, analyze_videos};
+use dupper_media::{Ffmpeg, analyze_images, analyze_videos};
 use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyle};
 use serde::Serialize;
 
@@ -61,7 +62,8 @@ struct ScanArgs {
     #[arg(long)]
     no_cache: bool,
 
-    /// Busca también videos casi iguales (recomprimidos, otra resolución). Requiere FFmpeg
+    /// Busca también fotos y videos casi iguales (redimensionados, recomprimidos).
+    /// Los videos y HEIC requieren FFmpeg
     #[arg(long)]
     similar: bool,
 }
@@ -115,13 +117,13 @@ fn run_scan(args: ScanArgs) -> Result<()> {
         bail!("No es una carpeta accesible: {}", root.display());
     }
     let network = storage::is_network_path(&root);
-    let ffmpeg = if args.similar {
-        Some(Ffmpeg::locate().context(
-            "--similar necesita FFmpeg: instálalo (winget install Gyan.FFmpeg) o define DUPPER_FFMPEG_DIR",
-        )?)
-    } else {
-        None
-    };
+    let ffmpeg = if args.similar { Ffmpeg::locate() } else { None };
+    if args.similar && ffmpeg.is_none() {
+        eprintln!(
+            "⚠ FFmpeg no encontrado: solo se buscarán fotos similares (sin videos ni HEIC). \
+             Instálalo con: winget install Gyan.FFmpeg"
+        );
+    }
     let threads = args
         .threads
         .unwrap_or_else(|| storage::default_io_threads(&root));
@@ -210,6 +212,18 @@ fn run_scan(args: ScanArgs) -> Result<()> {
         errors.extend(analysis.errors);
         groups = merge_similar_videos(&scanned.files, &analysis.fingerprints, groups);
     }
+    if args.similar {
+        let analysis = analyze_images(
+            &mut scanned.files,
+            ffmpeg.as_ref(),
+            cache.as_mut(),
+            &pool,
+            &no_cancel,
+            &progress,
+        )?;
+        errors.extend(analysis.errors);
+        groups = merge_similar_images(&scanned.files, &analysis.hashes, groups);
+    }
     bar.read().unwrap().finish_and_clear();
     let elapsed = started.elapsed();
 
@@ -259,6 +273,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
         Stage::PartialHash => "Hash parcial",
         Stage::FullHash => "Hash completo",
         Stage::VideoFingerprint => "Huella de video",
+        Stage::ImageFingerprint => "Huella de foto",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(
@@ -271,7 +286,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
 
 fn print_summary(s: &Summary, groups: &[DupGroup], errors: &[ScanError], elapsed: Duration) {
     println!(
-        "✓ Duplicados: {} grupos exactos · {} grupos de videos similares · {} copias sobrantes · {} recuperables",
+        "✓ Duplicados: {} grupos exactos · {} grupos similares · {} copias sobrantes · {} recuperables",
         HumanCount(s.exact_groups as u64),
         HumanCount(s.similar_groups as u64),
         HumanCount(s.redundant_files as u64),
@@ -301,15 +316,19 @@ fn print_summary(s: &Summary, groups: &[DupGroup], errors: &[ScanError], elapsed
                 g.files.len(),
             );
             for f in &g.files {
-                let detail = f.video.as_ref().map_or(String::new(), |v| {
-                    format!(
+                let detail = match (&f.video, &f.image) {
+                    (Some(v), _) => format!(
                         "  [{}x{} · {} kb/s · {}]",
                         v.width,
                         v.height,
                         v.bitrate / 1000,
                         HumanBytes(f.size)
-                    )
-                });
+                    ),
+                    (None, Some(m)) => {
+                        format!("  [{}x{} · {}]", m.width, m.height, HumanBytes(f.size))
+                    }
+                    (None, None) => String::new(),
+                };
                 println!("      {}{detail}", f.path.display());
             }
         }

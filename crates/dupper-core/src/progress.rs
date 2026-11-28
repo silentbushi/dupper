@@ -7,6 +7,7 @@ pub enum Stage {
     PartialHash,
     FullHash,
     VideoFingerprint,
+    ImageFingerprint,
 }
 
 #[derive(Debug, Clone, Copy)]

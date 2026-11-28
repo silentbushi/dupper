@@ -13,10 +13,13 @@ use crate::{DupGroup, MatchKind};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "rule", rename_all = "snake_case")]
 pub enum Rule {
-    /// Prefer the most pixels (videos with known metadata; neutral otherwise).
+    /// Prefer the most pixels (files with known metadata; neutral otherwise).
     HighestResolution,
     /// Prefer the highest bitrate (videos with known metadata; neutral otherwise).
     HighestBitrate,
+    /// Prefer photos that kept their camera EXIF (capture time, camera): messaging apps
+    /// and editors often strip it.
+    HasExif,
     /// Prefer files under any of these folders.
     PreferredFolders { folders: Vec<PathBuf> },
     /// Prefer human names (`shakira.mp4`) over hash/ID/timestamp names, copy suffixes
@@ -32,8 +35,9 @@ impl Rule {
     /// Lower is better.
     fn key(&self, f: &FileEntry) -> i64 {
         match self {
-            Rule::HighestResolution => -(f.video.as_ref().map_or(0, |v| v.pixels()) as i64),
+            Rule::HighestResolution => -(f.pixels() as i64),
             Rule::HighestBitrate => -(f.video.as_ref().map_or(0, |v| v.bitrate) as i64),
+            Rule::HasExif => i64::from(!f.image.as_ref().is_some_and(|m| m.has_exif())),
             Rule::PreferredFolders { folders } => {
                 i64::from(!folders.iter().any(|d| is_under(&f.path, d)))
             }
@@ -229,6 +233,7 @@ mod tests {
             mtime,
             kind: MediaKind::Video,
             video: None,
+            image: None,
         }
     }
 

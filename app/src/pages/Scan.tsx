@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { startScan } from "../lib/actions";
 import { api, type Stage } from "../lib/api";
 import { formatBytes, formatCount, formatDuration } from "../lib/format";
-import { STAGE_LABEL, stageFraction, stageOrder } from "../lib/stages";
+import { STAGE_LABEL, stageFraction } from "../lib/stages";
 import { type ScanRun, useStore } from "../store";
 
 export function Scan() {
@@ -98,23 +98,22 @@ export function Scan() {
             <div className="grid grid-cols-2 gap-2">
               <Option checked onChange={() => {}} disabled label="Exactos" hint="BLAKE3" />
               <Option
-                checked={scanSimilar && ffmpeg && videos}
+                checked={scanSimilar}
                 onChange={(v) => updatePrefs({ scanSimilar: v })}
-                disabled={!ffmpeg || !videos}
                 label="Similares"
-                hint={ffmpeg ? "Videos · pHash" : "Requiere FFmpeg"}
+                hint={ffmpeg ? "Fotos y videos · pHash" : "Solo fotos"}
               />
             </div>
-            {scanSimilar && ffmpeg && videos && (
+            {scanSimilar && (
               <p className="text-xs text-dim">
-                Encuentra el mismo video recomprimido o en otra resolución. La primera vez analiza cada video (≈1–2 s
-                c/u); después usa la caché.
+                Encuentra la misma foto redimensionada o recomprimida y el mismo video en otra resolución. La primera
+                vez lee cada archivo completo (fotos) y analiza cada video (≈1–2 s c/u); después usa la caché.
               </p>
             )}
             {!ffmpeg && (
               <p className="text-xs text-dim">
-                Para buscar videos similares instala FFmpeg (<span className="font-mono">winget install Gyan.FFmpeg</span>)
-                y reinicia Dupper.
+                Para comparar videos y fotos HEIC instala FFmpeg (
+                <span className="font-mono">winget install Gyan.FFmpeg</span>) y reinicia Dupper.
               </p>
             )}
           </fieldset>
@@ -196,7 +195,7 @@ function ProgressPanel({ scan }: { scan: ScanRun | null }) {
   }
 
   const p = scan.progress;
-  const stages = stageOrder(scan.similar);
+  const stages = scan.stages;
   const current: Stage = p?.stage ?? "listing";
   const currentIndex = stages.indexOf(current);
   const finished = scan.status === "done";

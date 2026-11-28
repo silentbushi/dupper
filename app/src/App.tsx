@@ -29,7 +29,7 @@ export default function App() {
         s().setSelection([]);
         await s().loadSession();
         const sum = e.payload;
-        const similar = sum.similar_searched ? ` y ${formatCount(sum.similar_groups)} de videos similares` : "";
+        const similar = sum.similar_searched ? ` y ${formatCount(sum.similar_groups)} similares` : "";
         s().showToast({
           kind: "ok",
           text: `Escaneo completo: ${formatCount(sum.exact_groups)} grupos exactos${similar}, ${formatBytes(sum.reclaimable_bytes)} recuperables.`,

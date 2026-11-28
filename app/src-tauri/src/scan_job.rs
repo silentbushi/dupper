@@ -6,8 +6,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dupper_core::{Error, HashCache, MediaKind, ScanError, ScanOptions, scan, storage};
-use dupper_dedup::{DupGroup, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_videos};
-use dupper_media::analyze_videos;
+use dupper_dedup::{
+    DupGroup, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_images,
+    merge_similar_videos,
+};
+use dupper_media::{analyze_images, analyze_videos};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -53,7 +56,7 @@ pub struct Summary {
     pub duplicate_groups: usize,
     pub exact_groups: usize,
     pub similar_groups: usize,
-    /// Whether similar videos were searched for in this scan.
+    /// Whether similar photos/videos were searched for in this scan.
     pub similar_searched: bool,
     pub redundant_files: usize,
     pub reclaimable_bytes: u64,
@@ -73,6 +76,7 @@ enum StageName {
     PartialHash,
     FullHash,
     VideoFingerprint,
+    ImageFingerprint,
 }
 
 impl From<Stage> for StageName {
@@ -81,6 +85,7 @@ impl From<Stage> for StageName {
             Stage::PartialHash => Self::PartialHash,
             Stage::FullHash => Self::FullHash,
             Stage::VideoFingerprint => Self::VideoFingerprint,
+            Stage::ImageFingerprint => Self::ImageFingerprint,
         }
     }
 }
@@ -103,7 +108,7 @@ struct Failed {
 pub struct ScanRequest {
     pub root: PathBuf,
     pub opts: ScanOptions,
-    /// Search for similar videos too (needs FFmpeg).
+    /// Search for similar photos and videos too (videos and HEIC need FFmpeg).
     pub similar: bool,
 }
 
@@ -190,6 +195,18 @@ fn run(app: &AppHandle, state: &AppState, request: ScanRequest) -> dupper_core::
         errors.extend(analysis.errors);
         groups = merge_similar_videos(&scanned.files, &analysis.fingerprints, groups);
     }
+    if similar {
+        let analysis = analyze_images(
+            &mut scanned.files,
+            state.ffmpeg.as_ref(),
+            cache.as_mut(),
+            &pool,
+            &cancel,
+            &progress,
+        )?;
+        errors.extend(analysis.errors);
+        groups = merge_similar_images(&scanned.files, &analysis.hashes, groups);
+    }
 
     let images = scanned
         .files
@@ -210,7 +227,7 @@ fn run(app: &AppHandle, state: &AppState, request: ScanRequest) -> dupper_core::
             duplicate_groups: 0,
             exact_groups: 0,
             similar_groups: 0,
-            similar_searched: ffmpeg.is_some(),
+            similar_searched: similar,
             redundant_files: 0,
             reclaimable_bytes: 0,
             cache_hits: result.stats.cache_hits,

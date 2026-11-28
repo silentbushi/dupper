@@ -75,10 +75,24 @@ pub fn start_scan(
         scan_job::ScanRequest {
             root,
             opts: ScanOptions { images, videos },
-            similar: similar && videos,
+            similar,
         },
     );
     Ok(())
+}
+
+/// A cached JPEG preview for files the webview can't show (HEIC, RAW, HEVC video).
+/// Async so slow decodes over the network don't block other commands.
+#[tauri::command]
+pub async fn thumbnail(state: State<'_, AppState>, path: PathBuf) -> CmdResult<PathBuf> {
+    let dir = state.thumbs_dir.clone();
+    let ff = state.ffmpeg.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        dupper_media::thumbs::thumbnail(&path, ff.as_ref(), &dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

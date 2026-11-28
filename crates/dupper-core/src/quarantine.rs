@@ -338,6 +338,7 @@ mod tests {
             mtime: mtime_of(&meta),
             kind: MediaKind::Image,
             video: None,
+            image: None,
             path,
         }
     }

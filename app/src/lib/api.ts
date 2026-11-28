@@ -13,6 +13,14 @@ export interface VideoMeta {
   codec: string;
 }
 
+export interface ImageMeta {
+  width: number;
+  height: number;
+  /** EXIF capture time, "YYYY-MM-DD HH:MM:SS" (camera's local time). */
+  taken_at?: string;
+  camera?: string;
+}
+
 export interface FileEntry {
   path: string;
   size: number;
@@ -20,6 +28,7 @@ export interface FileEntry {
   mtime: number;
   kind: MediaKind;
   video?: VideoMeta;
+  image?: ImageMeta;
 }
 
 export type MatchKind = "exact" | "similar";
@@ -66,7 +75,7 @@ export interface Session {
   groups: DupGroup[];
 }
 
-export type Stage = "listing" | "partial_hash" | "full_hash" | "video_fingerprint";
+export type Stage = "listing" | "partial_hash" | "full_hash" | "video_fingerprint" | "image_fingerprint";
 
 export interface Progress {
   stage: Stage;
@@ -83,6 +92,7 @@ export interface ScanFailed {
 export type Rule =
   | { rule: "highest_resolution" }
   | { rule: "highest_bitrate" }
+  | { rule: "has_exif" }
   | { rule: "preferred_folders"; folders: string[] }
   | { rule: "descriptive_name" }
   | { rule: "oldest" }
@@ -121,6 +131,8 @@ export const api = {
   /** Deletions for exact groups only; similar groups need manual review. */
   autoSelect: (rules: Rule[]) => invoke<string[]>("auto_select", { rules }),
   keepers: (rules: Rule[]) => invoke<string[]>("keepers", { rules }),
+  /** Path of a cached JPEG preview (HEIC, RAW, HEVC video…). */
+  thumbnail: (path: string) => invoke<string>("thumbnail", { path }),
   quarantine: (paths: string[]) => invoke<OpOutcome>("quarantine", { paths }),
   listOperations: () => invoke<Operation[]>("list_operations"),
   undoOperation: (id: number) => invoke<OpOutcome>("undo_operation", { id }),

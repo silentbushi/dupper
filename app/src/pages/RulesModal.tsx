@@ -161,7 +161,7 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
           <span>
             Las copias son idénticas byte a byte, así que conservar cualquiera no pierde información.
             {similarCount > 0 &&
-              ` Los ${formatCount(similarCount)} grupos de videos similares no se tocan: revísalos uno por uno (el orden de estas reglas decide cuál se recomienda conservar).`}
+              ` Los ${formatCount(similarCount)} grupos similares no se tocan: revísalos uno por uno (el orden de estas reglas decide cuál se recomienda conservar).`}
           </span>
         </div>
       </div>

@@ -1,12 +1,13 @@
 import { create } from "zustand";
-import { api, type Capabilities, type Progress, type Session } from "./lib/api";
+import { api, type Capabilities, type Progress, type Session, type Stage } from "./lib/api";
 import { DEFAULT_RULES, type RuleSetting, toBackendRules } from "./lib/rules";
 
 export type Page = "home" | "scan" | "duplicates" | "rename" | "people" | "history" | "settings";
 
 export interface ScanRun {
   root: string;
-  similar: boolean;
+  /** Stages this scan will go through. */
+  stages: Stage[];
   status: "running" | "done" | "failed" | "cancelled";
   progress: Progress | null;
   startedAt: number;
@@ -19,7 +20,7 @@ export interface Prefs {
   recents: string[];
   preferredFolders: string[];
   rules: RuleSetting[];
-  /** Search for similar videos when scanning. */
+  /** Search for similar photos and videos when scanning. */
   scanSimilar: boolean;
 }
 
@@ -28,9 +29,10 @@ export interface Toast {
   text: string;
 }
 
-const PREFS_KEY = "dupper.prefs.v2";
-/** v1 stored the resolution/bitrate rules as disabled because they didn't exist yet. */
-const LEGACY_PREFS_KEY = "dupper.prefs.v1";
+const PREFS_KEY = "dupper.prefs.v3";
+/** Older versions stored rules that didn't exist yet (resolution, bitrate, EXIF) as
+ * disabled; migrating keeps folders but resets the rules to the new defaults. */
+const LEGACY_PREFS_KEYS = ["dupper.prefs.v2", "dupper.prefs.v1"];
 const MAX_RECENTS = 6;
 
 function loadPrefs(): Prefs {
@@ -38,10 +40,15 @@ function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) {
-      const legacy = localStorage.getItem(LEGACY_PREFS_KEY);
+      const legacy = LEGACY_PREFS_KEYS.map((k) => localStorage.getItem(k)).find((v) => v !== null);
       if (!legacy) return fallback;
       const old = JSON.parse(legacy) as Partial<Prefs>;
-      return { ...fallback, recents: old.recents ?? [], preferredFolders: old.preferredFolders ?? [] };
+      return {
+        ...fallback,
+        recents: old.recents ?? [],
+        preferredFolders: old.preferredFolders ?? [],
+        scanSimilar: old.scanSimilar ?? true,
+      };
     }
     const p = JSON.parse(raw) as Partial<Prefs>;
     // Keep rules added in newer versions even if the stored list predates them.

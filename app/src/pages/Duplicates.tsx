@@ -79,7 +79,7 @@ export function Duplicates() {
           <h1 className="text-[22px] font-semibold tracking-tight">Duplicados</h1>
           <p className="text-muted">
             {formatCount(session.summary.exact_groups)} grupos exactos
-            {session.summary.similar_searched && ` · ${formatCount(session.summary.similar_groups)} de videos similares`} ·{" "}
+            {session.summary.similar_searched && ` · ${formatCount(session.summary.similar_groups)} similares`} ·{" "}
             <span className="text-accent">{formatBytes(session.summary.reclaimable_bytes)} recuperables</span>
           </p>
         </div>
@@ -232,7 +232,7 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
 
   // Best values in the group, highlighted on each card.
   const best = {
-    pixels: Math.max(...group.files.map((f) => (f.video ? f.video.width * f.video.height : 0))),
+    pixels: Math.max(...group.files.map(pixels)),
     bitrate: Math.max(...group.files.map((f) => f.video?.bitrate ?? 0)),
   };
 
@@ -263,7 +263,7 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
           <span className="label">Grupo {position}</span>
           <span className="text-muted">
             {similar ? (
-              `${group.files.length} versiones del mismo video`
+              `${group.files.length} versiones de ${group.kind === "video" ? "el mismo video" : "la misma imagen"}`
             ) : (
               <>
                 {group.files.length} copias idénticas de {formatBytes(group.size)} ·{" "}
@@ -292,8 +292,9 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
         <div className="flex items-start gap-2.5 rounded-lg border border-[#3b3360] bg-[#1a1726] p-3 text-[#ddd6fe]">
           <Eye size={16} className="mt-px shrink-0 text-[#c4b5fd]" />
           <span className="text-xs">
-            Contenido parecido, no idéntico (recomprimido, otra resolución o recortado). Reprodúcelos antes de borrar: la
-            auto-selección nunca marca estos grupos.
+            Contenido parecido, no idéntico (recomprimido o en otra resolución).{" "}
+            {group.kind === "video" ? "Reprodúcelos" : "Compáralos"} antes de borrar: la auto-selección nunca marca estos
+            grupos.
           </span>
         </div>
       )}
@@ -341,6 +342,15 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
                       <Meta label="Códec">{v.codec.toUpperCase() || "—"}</Meta>
                     </>
                   )}
+                  {f.image && (
+                    <>
+                      <Meta label="Resolución" best={similar && pixels(f) === best.pixels}>
+                        {f.image.width}×{f.image.height}
+                      </Meta>
+                      {f.image.taken_at && <Meta label="Capturada">{f.image.taken_at}</Meta>}
+                      {f.image.camera && <Meta label="Cámara">{f.image.camera}</Meta>}
+                    </>
+                  )}
                   <Meta label="Modificado">{formatMtime(f.mtime)}</Meta>
                 </dl>
                 <div className="mt-1 flex gap-2">
@@ -374,6 +384,11 @@ function GroupDetail({ group, root, position, onPrev, onNext }: DetailProps) {
       </div>
     </div>
   );
+}
+
+function pixels(f: FileEntry): number {
+  const m = f.video ?? f.image;
+  return m ? m.width * m.height : 0;
 }
 
 function Meta({ label, best, children }: { label: string; best?: boolean; children: ReactNode }) {

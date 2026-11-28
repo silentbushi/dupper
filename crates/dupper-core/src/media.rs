@@ -51,6 +51,29 @@ impl VideoMeta {
     }
 }
 
+/// Metadata of a still image. Dimensions are as displayed (EXIF orientation applied).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageMeta {
+    pub width: u32,
+    pub height: u32,
+    /// EXIF capture time as written by the camera, `YYYY-MM-DD HH:MM:SS` (no time zone).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken_at: Option<String>,
+    /// EXIF make and model, e.g. `Apple iPhone 15 Pro`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+}
+
+impl ImageMeta {
+    pub fn pixels(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
+
+    pub fn has_exif(&self) -> bool {
+        self.taken_at.is_some() || self.camera.is_some()
+    }
+}
+
 /// Perceptual fingerprint of a video: one 64-bit pHash per sampled frame, `None` for
 /// frames too flat (black, single colour) to compare meaningfully.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

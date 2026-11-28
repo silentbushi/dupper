@@ -14,7 +14,7 @@ pub mod scan;
 pub mod storage;
 
 pub use cache::{CachedHashes, HashCache};
-pub use media::{MediaKind, VideoFingerprint, VideoMeta};
+pub use media::{ImageMeta, MediaKind, VideoFingerprint, VideoMeta};
 pub use progress::{ProgressEvent, Stage};
 pub use quarantine::{Journal, OpOutcome, OpState, Operation};
 pub use scan::{FileEntry, ScanError, ScanOptions, ScanOutput, scan};

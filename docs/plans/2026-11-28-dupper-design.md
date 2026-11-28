@@ -115,7 +115,11 @@ dupper/
 
 ### 4.2 Casi-duplicados (redimensionadas, recomprimidas, distinto formato)
 
-- **Imágenes**: perceptual hash (pHash/dHash de 64 bits, crate `image_hasher`), búsqueda por distancia de Hamming con **BK-tree**. Umbral configurable (p. ej. ≤ 6 bits = "muy similar").
+- **Imágenes** (implementado, `dupper-media::image` + `dupper-dedup::similar`): decodificación con el crate `image` (PNG/JPEG/WebP/GIF/BMP/TIFF), HEIC/AVIF con FFmpeg, RAW con la vista previa JPEG embebida; orientación EXIF aplicada; pHash DCT de 64 bits sobre 32×32 gris (el mismo que en videos). Comparación por ventana de proporción ordenada (sin BK-tree: 28k imágenes se comparan en < 1 s).
+  - Biblioteca real del NAS: 83 % PNG (salidas de ComfyUI/IA), 17 % JPG, sin HEIC/RAW; primera pasada 16 min (67 GB leídos), segunda 9 s.
+  - Criterio calibrado: re-guardados/redimensionados/ampliaciones = 0–4; generaciones consecutivas de IA = 2–6 con dimensiones idénticas; ráfagas e img2img = 6+. Reglas: proporción ±2 %, distancia ≤ 4, **dos archivos sin pérdida (PNG…) con las mismas dimensiones deben ser idénticos (0)**, fechas EXIF de captura distintas ⇒ no son duplicados.
+  - Resultado: 68 grupos de fotos similares (el primer umbral de 6 daba 105, con muchas generaciones de IA consecutivas).
+  - Pendiente: HEIC y RAW no se han probado con archivos reales (solo AVIF vía FFmpeg y un RAW sintético).
 - **Videos** (implementado, `dupper-media` + `dupper-dedup::similar`): `ffprobe` para resolución/duración/bitrate/códec; 9 fotogramas al 10 %…90 % (una llamada a `ffmpeg` por fotograma, 32×32 gris) y pHash DCT de 64 bits por fotograma; fotogramas planos/negros se ignoran.
   - Criterio, calibrado con la biblioteca real del NAS (1,918 videos): re-subidas = 0, recompresiones/cambios de resolución = 0–8 (10.4 en un clip de 27 min), generaciones de IA distintas a partir de la misma imagen = 11.8–17, videos sin relación = 24–38.
     - Duración ±max(1 s, 2 %), ≥ 5 fotogramas comparables, ≥ 75 % con distancia ≤ 18.

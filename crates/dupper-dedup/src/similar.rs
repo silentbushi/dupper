@@ -1,11 +1,12 @@
-//! Videos that show the same content even though their bytes differ: platform
-//! re-encodes, different resolutions or bitrates of the same clip.
+//! Files that show the same content even though their bytes differ: platform
+//! re-encodes of a clip, resized or recompressed copies of a picture.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
-use dupper_core::{FileEntry, MediaKind, VideoFingerprint};
+use dupper_core::{FileEntry, ImageMeta, MediaKind, VideoFingerprint};
+use rayon::prelude::*;
 
 use crate::exact::sort_groups;
 use crate::{DupGroup, MatchKind};
@@ -69,42 +70,13 @@ fn match_distance(da: u64, a: &VideoFingerprint, db: u64, b: &VideoFingerprint) 
 }
 
 /// Folds similar videos into the duplicate groups. `fingerprints[i]` belongs to
-/// `files[i]` (`None` for images and unanalyzable videos).
-///
-/// Exact copies and similar videos end up in one group, so every file appears exactly
-/// once: the group stays `Exact` when it is precisely one exact group, and becomes
-/// `Similar` when it mixes different encodings. A video only joins a group when it
-/// matches every member (no chains where A≈B and B≈C but A and C differ). Files in
-/// the returned groups carry their video metadata.
+/// `files[i]` (`None` for images and unanalyzable videos). See [`merge_similar`] for
+/// how groups are formed.
 pub fn merge_similar_videos(
     files: &[FileEntry],
     fingerprints: &[Option<VideoFingerprint>],
     exact: Vec<DupGroup>,
 ) -> Vec<DupGroup> {
-    let index: HashMap<&Path, usize> = files
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (f.path.as_path(), i))
-        .collect();
-    let mut sets = DisjointSets::new(files.len());
-
-    let mut exact_of: Vec<Option<usize>> = vec![None; files.len()];
-    for (g, group) in exact.iter().enumerate() {
-        let members: Vec<usize> = group
-            .files
-            .iter()
-            .filter_map(|f| index.get(f.path.as_path()).copied())
-            .collect();
-        for &m in &members {
-            exact_of[m] = Some(g);
-        }
-        if group.kind == MediaKind::Video {
-            for pair in members.windows(2) {
-                sets.union(pair[0], pair[1]);
-            }
-        }
-    }
-
     // Sorted by duration, each video only needs comparing with its near neighbours.
     let mut videos: Vec<(usize, u64, &VideoFingerprint)> = files
         .iter()
@@ -124,25 +96,144 @@ pub fn merge_similar_videos(
             }
         }
     }
+    let similar = |a: usize, b: usize| match (
+        &fingerprints[a],
+        &fingerprints[b],
+        &files[a].video,
+        &files[b].video,
+    ) {
+        (Some(fa), Some(fb), Some(va), Some(vb)) => {
+            videos_match(va.duration_ms, fa, vb.duration_ms, fb)
+        }
+        _ => false,
+    };
+    merge_similar(files, exact, MediaKind::Video, pairs, similar)
+}
+
+// Image thresholds, calibrated on a real 28,648-image NAS library (pHash distance out
+// of 64 bits; always even, as every hash has the same number of set bits):
+// re-saves, resizes and upscales of one picture score 0–4; consecutive AI
+// generations from one workflow 2–6 at identical dimensions; burst shots and
+// img2img derivatives 6+.
+/// Max pHash distance for two images to count as the same picture.
+const IMAGE_MAX_DISTANCE: u32 = 4;
+/// Relative aspect-ratio difference allowed (a resize keeps it; a crop doesn't).
+const IMAGE_ASPECT_TOLERANCE: f64 = 0.02;
+/// Formats that store pixels exactly: re-saving one without resizing can't change
+/// its hash.
+const LOSSLESS_EXTS: &[&str] = &["png", "bmp", "tif", "tiff", "gif"];
+
+fn aspect(m: &ImageMeta) -> Option<f64> {
+    (m.width > 0 && m.height > 0).then(|| f64::from(m.width) / f64::from(m.height))
+}
+
+fn is_lossless(f: &FileEntry) -> bool {
+    f.path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| LOSSLESS_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// pHash distance when two images show the same picture, `None` otherwise.
+/// - Photos with different EXIF capture times are different shots (a burst).
+/// - Two lossless files of identical dimensions must hash identically: any
+///   difference means different pixels, e.g. consecutive AI generations.
+pub fn image_distance(a: &FileEntry, ha: u64, b: &FileEntry, hb: u64) -> Option<u32> {
+    let (ma, mb) = (a.image.as_ref()?, b.image.as_ref()?);
+    let (ra, rb) = (aspect(ma)?, aspect(mb)?);
+    if (ra / rb - 1.0).abs() > IMAGE_ASPECT_TOLERANCE {
+        return None;
+    }
+    if let (Some(ta), Some(tb)) = (&ma.taken_at, &mb.taken_at)
+        && ta != tb
+    {
+        return None;
+    }
+    let d = (ha ^ hb).count_ones();
+    let same_dims = (ma.width, ma.height) == (mb.width, mb.height);
+    let max = if same_dims && is_lossless(a) && is_lossless(b) {
+        0
+    } else {
+        IMAGE_MAX_DISTANCE
+    };
+    (d <= max).then_some(d)
+}
+
+/// Folds similar images into the duplicate groups. `hashes[i]` is the pHash of
+/// `files[i]` (`None` for videos, flat or unreadable images). See [`merge_similar`].
+pub fn merge_similar_images(
+    files: &[FileEntry],
+    hashes: &[Option<u64>],
+    exact: Vec<DupGroup>,
+) -> Vec<DupGroup> {
+    // Sorted by aspect ratio, each image only needs comparing within a narrow window.
+    let mut images: Vec<(usize, f64, u64)> = files
+        .iter()
+        .zip(hashes)
+        .enumerate()
+        .filter_map(|(i, (f, h))| Some((i, aspect(f.image.as_ref()?)?, (*h)?)))
+        .collect();
+    images.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let pairs: Vec<(f64, usize, usize)> = images
+        .par_iter()
+        .enumerate()
+        .flat_map_iter(|(k, &(i, ri, hi))| {
+            images[k + 1..]
+                .iter()
+                .take_while(move |(_, rj, _)| rj / ri - 1.0 <= IMAGE_ASPECT_TOLERANCE)
+                .filter_map(move |&(j, _, hj)| {
+                    image_distance(&files[i], hi, &files[j], hj).map(|d| (f64::from(d), i, j))
+                })
+        })
+        .collect();
+    let similar = |a: usize, b: usize| match (hashes[a], hashes[b]) {
+        (Some(ha), Some(hb)) => image_distance(&files[a], ha, &files[b], hb).is_some(),
+        _ => false,
+    };
+    merge_similar(files, exact, MediaKind::Image, pairs, similar)
+}
+
+/// Groups files of `kind` connected by similarity (`pairs`, with a distance) or by
+/// being exact copies, so every file appears exactly once: a group stays `Exact` when
+/// it is precisely one exact group, and becomes `Similar` when it mixes different
+/// encodings. A file only joins a group when `similar` holds against every member
+/// (no chains where A≈B and B≈C but A and C differ). Groups of other kinds pass
+/// through; files in the returned groups carry their metadata from `files`.
+fn merge_similar(
+    files: &[FileEntry],
+    exact: Vec<DupGroup>,
+    kind: MediaKind,
+    mut pairs: Vec<(f64, usize, usize)>,
+    similar: impl Fn(usize, usize) -> bool,
+) -> Vec<DupGroup> {
+    let index: HashMap<&Path, usize> = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.path.as_path(), i))
+        .collect();
+    let mut sets = DisjointSets::new(files.len());
+
+    let mut exact_of: Vec<Option<usize>> = vec![None; files.len()];
+    for (g, group) in exact.iter().enumerate() {
+        let members: Vec<usize> = group
+            .files
+            .iter()
+            .filter_map(|f| index.get(f.path.as_path()).copied())
+            .collect();
+        for &m in &members {
+            exact_of[m] = Some(g);
+        }
+        if group.kind == kind {
+            for pair in members.windows(2) {
+                sets.union(pair[0], pair[1]);
+            }
+        }
+    }
 
     // Closest pairs first, so groups form around the strongest matches; a merge only
     // happens when every cross pair matches too.
-    let matches = |a: usize, b: usize| {
-        if exact_of[a].is_some() && exact_of[a] == exact_of[b] {
-            return true;
-        }
-        match (
-            &fingerprints[a],
-            &fingerprints[b],
-            &files[a].video,
-            &files[b].video,
-        ) {
-            (Some(fa), Some(fb), Some(va), Some(vb)) => {
-                videos_match(va.duration_ms, fa, vb.duration_ms, fb)
-            }
-            _ => false,
-        }
-    };
+    let matches =
+        |a: usize, b: usize| (exact_of[a].is_some() && exact_of[a] == exact_of[b]) || similar(a, b);
     pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (_, i, j) in pairs {
         sets.union_if_all(i, j, matches);
@@ -150,7 +241,7 @@ pub fn merge_similar_videos(
 
     let mut components: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, f) in files.iter().enumerate() {
-        if f.kind == MediaKind::Video {
+        if f.kind == kind {
             components.entry(sets.find(i)).or_default().push(i);
         }
     }
@@ -286,6 +377,7 @@ mod tests {
                 duration_ms,
                 ..Default::default()
             }),
+            image: None,
         }
     }
 
@@ -422,5 +514,113 @@ mod tests {
         let groups = merge_similar_videos(&files, &[None, None], exact);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].match_kind, MatchKind::Exact);
+    }
+
+    fn photo(path: &str, size: u64, w: u32, h: u32, taken_at: Option<&str>) -> FileEntry {
+        FileEntry {
+            path: PathBuf::from(path),
+            size,
+            mtime: 0,
+            kind: MediaKind::Image,
+            video: None,
+            image: Some(ImageMeta {
+                width: w,
+                height: h,
+                taken_at: taken_at.map(str::to_string),
+                camera: None,
+            }),
+        }
+    }
+
+    const H: u64 = 0x0123_4567_89ab_cdef;
+
+    #[test]
+    fn resized_image_matches() {
+        let a = photo("a.png", 0, 2048, 2048, None);
+        let b = photo("b.jpg", 0, 1024, 1024, None);
+        assert_eq!(image_distance(&a, H, &b, H ^ 0b11), Some(2));
+        assert_eq!(image_distance(&a, H, &b, H ^ 0b1111), Some(4));
+    }
+
+    #[test]
+    fn crop_or_distant_hash_does_not_match() {
+        let a = photo("a.jpg", 0, 1024, 1024, None);
+        let wide = photo("b.jpg", 0, 1216, 832, None);
+        assert_eq!(
+            image_distance(&a, H, &wide, H),
+            None,
+            "different aspect ratio"
+        );
+        assert_eq!(
+            image_distance(&a, H, &a, H ^ 0b11_1111),
+            None,
+            "6 bits apart"
+        );
+    }
+
+    #[test]
+    fn lossless_same_size_images_must_be_identical() {
+        // Consecutive outputs of one AI workflow: same size, slightly different pixels.
+        let a = photo("IMGX__00003_.png", 0, 1080, 1920, None);
+        let b = photo("IMGX__00004_.png", 0, 1080, 1920, None);
+        assert_eq!(image_distance(&a, H, &b, H ^ 0b11), None);
+        assert_eq!(
+            image_distance(&a, H, &b, H),
+            Some(0),
+            "same pixels, other metadata"
+        );
+        let jpg = photo("IMGX__00003_.jpg", 0, 1080, 1920, None);
+        assert_eq!(
+            image_distance(&a, H, &jpg, H ^ 0b11),
+            Some(2),
+            "re-encoded as JPEG"
+        );
+        let upscaled = photo("SeedVR2_00001_.png", 0, 2160, 3840, None);
+        assert_eq!(
+            image_distance(&a, H, &upscaled, H ^ 0b11),
+            Some(2),
+            "upscaled"
+        );
+    }
+
+    #[test]
+    fn burst_shots_are_not_duplicates() {
+        let a = photo("IMG_1.jpg", 0, 4032, 3024, Some("2024-05-01 10:00:00"));
+        let b = photo("IMG_2.jpg", 0, 4032, 3024, Some("2024-05-01 10:00:01"));
+        let resent = photo("IMG-WA0001.jpg", 0, 1600, 1200, None);
+        assert_eq!(image_distance(&a, H, &b, H), None, "different capture time");
+        assert_eq!(
+            image_distance(&a, H, &resent, H ^ 1),
+            Some(1),
+            "WhatsApp copy without EXIF"
+        );
+    }
+
+    #[test]
+    fn groups_resized_copies_with_exact_ones() {
+        let files = vec![
+            photo("orig.png", 300, 2048, 2048, None),
+            photo("orig (1).png", 300, 2048, 2048, None),
+            photo("small.jpg", 50, 512, 512, None),
+            photo("other.png", 300, 2048, 2048, None),
+            {
+                let mut v = video("clip.mp4", 10, 60_000);
+                v.image = None;
+                v
+            },
+        ];
+        let hashes = vec![Some(H), Some(H), Some(H ^ 0b11), Some(!H), None];
+        let exact = vec![DupGroup::new(
+            "h".into(),
+            MatchKind::Exact,
+            vec![files[0].clone(), files[1].clone()],
+        )];
+
+        let groups = merge_similar_images(&files, &hashes, exact);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].match_kind, MatchKind::Similar);
+        assert_eq!(groups[0].files.len(), 3);
+        assert_eq!(groups[0].reclaimable_bytes, 350);
     }
 }
