@@ -2,12 +2,21 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
-import type { Progress, ScanFailed, Summary } from "./lib/api";
+import {
+  api,
+  type Progress,
+  type RenameApplied,
+  type RenameProgress,
+  type RenameSummary,
+  type ScanFailed,
+  type Summary,
+} from "./lib/api";
 import { formatBytes, formatCount } from "./lib/format";
 import { Duplicates } from "./pages/Duplicates";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
 import { Placeholder } from "./pages/Placeholder";
+import { Rename } from "./pages/Rename";
 import { Scan } from "./pages/Scan";
 import { useStore } from "./store";
 
@@ -39,10 +48,37 @@ export default function App() {
         s().updateScan({ status: e.payload.cancelled ? "cancelled" : "failed", message: e.payload.message });
         if (!e.payload.cancelled) s().showToast({ kind: "error", text: e.payload.message });
       }),
+      listen<RenameProgress>("rename-progress", (e) => s().updateRenameJob({ progress: e.payload })),
+      listen<RenameSummary>("rename-ready", (e) => {
+        s().setRenameJob(null);
+        s().setRenameSummary(e.payload);
+      }),
+      listen<ScanFailed>("rename-failed", (e) => {
+        s().setRenameJob(null);
+        s().showToast({ kind: e.payload.cancelled ? "warn" : "error", text: e.payload.message });
+      }),
+      listen<RenameApplied>("rename-applied", (e) => {
+        s().setRenameJob(null);
+        s().filesMoved();
+        const { outcome, cancelled } = e.payload;
+        const done = `${formatCount(outcome.done)} archivos renombrados`;
+        if (outcome.failed.length > 0) {
+          s().showToast({
+            kind: "warn",
+            text: `${done}; ${formatCount(outcome.failed.length)} con error. Primer error: ${outcome.failed[0].message}`,
+          });
+        } else {
+          s().showToast({
+            kind: cancelled ? "warn" : "ok",
+            text: `${done}${cancelled ? " antes de cancelar" : ""}. Puedes deshacerlo desde Historial.`,
+          });
+        }
+      }),
     ];
     // Picks up results if the webview reloaded while the backend kept its session.
     void s().loadSession();
     void s().loadCaps();
+    void api.renameStatus().then((r) => s().setRenameSummary(r.summary));
     return () => unlisten.forEach((p) => void p.then((off) => off()));
   }, []);
 
@@ -54,13 +90,7 @@ export default function App() {
         {page === "scan" && <Scan />}
         {page === "duplicates" && <Duplicates />}
         {page === "history" && <History />}
-        {page === "rename" && (
-          <Placeholder
-            title="Renombrar"
-            phase={4}
-            text="Plantillas con fecha, cámara y secuencia, vista previa antes/después y deshacer. Funcionará también con archivos sin EXIF (descargas)."
-          />
-        )}
+        {page === "rename" && <Rename />}
         {page === "people" && (
           <Placeholder
             title="Personas"

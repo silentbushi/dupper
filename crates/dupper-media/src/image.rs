@@ -155,7 +155,12 @@ pub struct Exif {
 /// Capture time, camera and orientation from any container kamadak-exif understands
 /// (JPEG, TIFF-based RAW, HEIF, PNG, WebP). Missing or broken EXIF yields defaults.
 pub fn read_exif(bytes: &[u8]) -> Exif {
-    let Ok(data) = exif::Reader::new().read_from_container(&mut Cursor::new(bytes)) else {
+    read_exif_from(&mut Cursor::new(bytes))
+}
+
+/// Like [`read_exif`], seeking through `reader` instead of holding the whole file.
+pub fn read_exif_from<R: io::BufRead + io::Seek>(reader: &mut R) -> Exif {
+    let Ok(data) = exif::Reader::new().read_from_container(reader) else {
         return Exif::default();
     };
     let text = |tag| {
@@ -169,11 +174,17 @@ pub fn read_exif(bytes: &[u8]) -> Exif {
             })
             .filter(|s| !s.is_empty())
     };
-    // "2024:05:01 10:00:00" → "2024-05-01 10:00:00"
-    let taken_at = text(exif::Tag::DateTimeOriginal)
-        .or_else(|| text(exif::Tag::DateTime))
-        .map(|d| d.replacen(':', "-", 2))
-        .filter(|d| !d.starts_with("0000"));
+    // The raw value, not display_value(): that one already reformats dates.
+    let raw = |tag| {
+        data.get_field(tag, exif::In::PRIMARY)
+            .and_then(|f| match &f.value {
+                exif::Value::Ascii(v) => v.first().map(|s| String::from_utf8_lossy(s).into_owned()),
+                _ => None,
+            })
+    };
+    let taken_at = raw(exif::Tag::DateTimeOriginal)
+        .and_then(|d| exif_date(&d))
+        .or_else(|| raw(exif::Tag::DateTime).and_then(|d| exif_date(&d)));
     let camera = match (text(exif::Tag::Make), text(exif::Tag::Model)) {
         // Models often repeat the make ("Canon" + "Canon EOS R5").
         (Some(make), Some(model)) if model.to_lowercase().starts_with(&make.to_lowercase()) => {
@@ -191,6 +202,29 @@ pub fn read_exif(bytes: &[u8]) -> Exif {
         camera,
         orientation,
     }
+}
+
+/// `2024:05:01 10:00:00` → `2024-05-01 10:00:00`; `None` for blank or zeroed dates.
+fn exif_date(raw: &str) -> Option<String> {
+    let s = raw.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    let b = s.as_bytes();
+    let shaped = b.len() >= 19
+        && b[..19].iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b':' || *c == b'-',
+            10 => *c == b' ' || *c == b'T',
+            13 | 16 => *c == b':',
+            _ => c.is_ascii_digit(),
+        });
+    if !shaped || s.starts_with("0000") {
+        return None;
+    }
+    Some(format!(
+        "{}-{}-{} {}",
+        &s[..4],
+        &s[5..7],
+        &s[8..10],
+        &s[11..19]
+    ))
 }
 
 /// The largest complete JPEG stream inside `bytes`: RAW files embed a full-size (or
@@ -419,6 +453,24 @@ mod tests {
         std::fs::write(dir.path().join("IMG_0001.CR2"), &raw).unwrap();
         let d = decode(&dir.path().join("IMG_0001.CR2"), None).unwrap();
         assert_eq!((d.meta.width, d.meta.height), (1200, 800));
+    }
+
+    #[test]
+    fn normalizes_exif_dates() {
+        assert_eq!(
+            exif_date("2024:05:01 10:00:00").as_deref(),
+            Some("2024-05-01 10:00:00")
+        );
+        assert_eq!(
+            exif_date(" 2024:05:01 10:00:00\0").as_deref(),
+            Some("2024-05-01 10:00:00")
+        );
+        assert_eq!(
+            exif_date("2024-05-01T10:00:00").as_deref(),
+            Some("2024-05-01 10:00:00")
+        );
+        assert_eq!(exif_date("0000:00:00 00:00:00"), None);
+        assert_eq!(exif_date("    :  :     :  :  "), None);
     }
 
     #[test]

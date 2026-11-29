@@ -1,6 +1,34 @@
 import { create } from "zustand";
-import { api, type Capabilities, type Progress, type Session, type Stage } from "./lib/api";
+import {
+  api,
+  type Capabilities,
+  type Progress,
+  type RenameOptions,
+  type RenameProgress,
+  type RenameSummary,
+  type Session,
+  type Stage,
+} from "./lib/api";
 import { DEFAULT_RULES, type RuleSetting, toBackendRules } from "./lib/rules";
+
+export const DEFAULT_RENAME: RenameOptions = {
+  name_template: "{fecha:%Y-%m-%d_%H%M%S}_{camara}",
+  folder_template: "",
+  on_conflict: "suffix",
+  keep_live_photos: true,
+  keep_raw_jpeg: true,
+  keep_sidecars: true,
+  lowercase_ext: true,
+  skip_undated: false,
+};
+
+/** A rename preparation or application running in the backend. */
+export interface RenameJob {
+  kind: "prepare" | "apply";
+  root: string;
+  progress: RenameProgress | null;
+  startedAt: number;
+}
 
 export type Page = "home" | "scan" | "duplicates" | "rename" | "people" | "history" | "settings";
 
@@ -22,6 +50,7 @@ export interface Prefs {
   rules: RuleSetting[];
   /** Search for similar photos and videos when scanning. */
   scanSimilar: boolean;
+  rename: RenameOptions;
 }
 
 export interface Toast {
@@ -36,7 +65,13 @@ const LEGACY_PREFS_KEYS = ["dupper.prefs.v2", "dupper.prefs.v1"];
 const MAX_RECENTS = 6;
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { recents: [], preferredFolders: [], rules: DEFAULT_RULES, scanSimilar: true };
+  const fallback: Prefs = {
+    recents: [],
+    preferredFolders: [],
+    rules: DEFAULT_RULES,
+    scanSimilar: true,
+    rename: DEFAULT_RENAME,
+  };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) {
@@ -59,6 +94,7 @@ function loadPrefs(): Prefs {
       preferredFolders: p.preferredFolders ?? [],
       rules: [...stored, ...missing],
       scanSimilar: p.scanSimilar ?? true,
+      rename: { ...DEFAULT_RENAME, ...p.rename },
     };
   } catch {
     return fallback;
@@ -84,8 +120,18 @@ interface State {
   keepers: Set<string>;
   prefs: Prefs;
   toast: Toast | null;
+  /** Folder prepared for renaming. */
+  renameSummary: RenameSummary | null;
+  renameJob: RenameJob | null;
+  /** Bumped when files moved (rename applied or undone) so previews reload. */
+  renameVersion: number;
 
   setPage: (page: Page) => void;
+  setRenameSummary: (summary: RenameSummary | null) => void;
+  setRenameJob: (job: RenameJob | null) => void;
+  updateRenameJob: (patch: Partial<RenameJob>) => void;
+  /** Files moved on disk: reload what shows paths. */
+  filesMoved: () => void;
   loadCaps: () => Promise<void>;
   setScan: (scan: ScanRun | null) => void;
   updateScan: (patch: Partial<ScanRun>) => void;
@@ -107,8 +153,21 @@ export const useStore = create<State>((set, get) => ({
   keepers: new Set(),
   prefs: loadPrefs(),
   toast: null,
+  renameSummary: null,
+  renameJob: null,
+  renameVersion: 0,
 
   setPage: (page) => set({ page }),
+  setRenameSummary: (renameSummary) => set({ renameSummary }),
+  setRenameJob: (renameJob) => set({ renameJob }),
+  updateRenameJob: (patch) => {
+    const job = get().renameJob;
+    if (job) set({ renameJob: { ...job, ...patch } });
+  },
+  filesMoved: () => {
+    set({ renameVersion: get().renameVersion + 1 });
+    void get().loadSession();
+  },
   loadCaps: async () => set({ caps: await api.capabilities() }),
   setScan: (scan) => set({ scan }),
   updateScan: (patch) => {

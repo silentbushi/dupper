@@ -14,6 +14,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 dupper-core = { path = "../dupper-core" }
 dupper-dedup = { path = "../dupper-dedup" }
 dupper-media = { version = "0.1.0", path = "../dupper-media" }
+dupper-rename = { path = "../dupper-rename" }
 indicatif = "0.18.6"
 rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,15 +1,18 @@
 mod commands;
+mod rename_job;
 mod scan_job;
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
-use dupper_core::Journal;
+use dupper_core::{HashCache, Journal};
 use dupper_media::Ffmpeg;
 use tauri::Manager;
 
+use crate::rename_job::RenameSession;
 use crate::scan_job::Session;
 
 pub struct AppState {
@@ -17,6 +20,11 @@ pub struct AppState {
     session: Mutex<Option<Session>>,
     scanning: AtomicBool,
     cancel: Arc<AtomicBool>,
+    /// Folder prepared for renaming: its files and their capture dates.
+    rename: Mutex<Option<RenameSession>>,
+    /// Preparing or applying a rename.
+    renaming: AtomicBool,
+    rename_cancel: Arc<AtomicBool>,
     journal: Mutex<Journal>,
     /// `None` when FFmpeg isn't installed: similar-video search is unavailable.
     ffmpeg: Option<Ffmpeg>,
@@ -41,6 +49,9 @@ pub fn run() {
                 session: Mutex::new(None),
                 scanning: AtomicBool::new(false),
                 cancel: Arc::new(AtomicBool::new(false)),
+                rename: Mutex::new(None),
+                renaming: AtomicBool::new(false),
+                rename_cancel: Arc::new(AtomicBool::new(false)),
                 journal: Mutex::new(journal),
                 ffmpeg: Ffmpeg::locate(),
                 thumbs_dir,
@@ -60,7 +71,38 @@ pub fn run() {
             commands::list_operations,
             commands::undo_operation,
             commands::purge_operation,
+            commands::rename_prepare,
+            commands::rename_cancel,
+            commands::rename_status,
+            commands::rename_preview,
+            commands::rename_apply,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dupper");
+}
+
+/// Keeps everything that refers to files by path in step with files that moved
+/// (renamed, or put back by an undo): the duplicate results, the rename session and
+/// the hash cache, so renamed videos needn't be fingerprinted again.
+pub fn follow_moves(state: &AppState, moved: &[(PathBuf, PathBuf)]) {
+    if moved.is_empty() {
+        return;
+    }
+    if let Some(mut cache) = HashCache::default_path().and_then(|p| HashCache::open(&p).ok()) {
+        let _ = cache.rename_paths(moved);
+    }
+    let map: HashMap<&Path, &Path> = moved
+        .iter()
+        .map(|(from, to)| (from.as_path(), to.as_path()))
+        .collect();
+    if let Some(session) = state.session.lock().unwrap().as_mut() {
+        for f in session.groups.iter_mut().flat_map(|g| g.files.iter_mut()) {
+            if let Some(to) = map.get(f.path.as_path()) {
+                f.path = to.to_path_buf();
+            }
+        }
+    }
+    if let Some(rename) = state.rename.lock().unwrap().as_mut() {
+        rename.apply_moves(moved);
+    }
 }

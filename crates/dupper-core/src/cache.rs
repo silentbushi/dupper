@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{FileEntry, ImageMeta, Result, VideoFingerprint, VideoMeta};
+use crate::{CaptureMeta, FileEntry, ImageMeta, Result, VideoFingerprint, VideoMeta};
 
 /// Hashes known for a file whose size and mtime haven't changed since they were computed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -72,7 +72,21 @@ impl HashCache {
                 taken_at   TEXT,
                 camera     TEXT,
                 phash      INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS captures (
+                path       TEXT PRIMARY KEY,
+                size       INTEGER NOT NULL,
+                mtime      INTEGER NOT NULL,
+                version    INTEGER NOT NULL,
+                taken_at   TEXT,
+                camera     TEXT
             );",
+        )?;
+        // Up to v0.3 EXIF times were stored as `2019-06-18 14-59-14`.
+        conn.execute_batch(
+            "UPDATE images
+             SET taken_at = substr(taken_at, 1, 13) || ':' || substr(taken_at, 15, 2) || ':' || substr(taken_at, 18, 2)
+             WHERE taken_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]-[0-9][0-9]-[0-9][0-9]'",
         )?;
         Ok(Self { conn })
     }
@@ -128,6 +142,69 @@ impl HashCache {
                     meta.taken_at,
                     meta.camera,
                     phash.map(|h| h as i64),
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Moves cached entries along with renamed files (`(from, to)` pairs), so a
+    /// renamed video doesn't have to be fingerprinted again.
+    pub fn rename_paths(&mut self, moved: &[(PathBuf, PathBuf)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for table in ["hashes", "videos", "images", "captures"] {
+            let mut stmt = tx.prepare_cached(&format!(
+                "UPDATE OR REPLACE {table} SET path = ?2 WHERE path = ?1"
+            ))?;
+            for (from, to) in moved {
+                stmt.execute(params![path_key(from), path_key(to)])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Cached capture metadata for `file`, if read by algorithm `version` and the file
+    /// hasn't changed since.
+    pub fn get_capture(&self, file: &FileEntry, version: i64) -> Result<Option<CaptureMeta>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT taken_at, camera FROM captures
+             WHERE path = ?1 AND size = ?2 AND mtime = ?3 AND version = ?4",
+        )?;
+        let row = stmt
+            .query_row(
+                params![path_key(&file.path), file.size as i64, file.mtime, version],
+                |r| {
+                    Ok(CaptureMeta {
+                        taken_at: r.get(0)?,
+                        camera: r.get(1)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn put_captures<'a>(
+        &mut self,
+        version: i64,
+        items: impl IntoIterator<Item = (&'a FileEntry, &'a CaptureMeta)>,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO captures (path, size, mtime, version, taken_at, camera)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for (file, meta) in items {
+                stmt.execute(params![
+                    path_key(&file.path),
+                    file.size as i64,
+                    file.mtime,
+                    version,
+                    meta.taken_at,
+                    meta.camera,
                 ])?;
             }
         }
@@ -290,6 +367,55 @@ mod tests {
             video: None,
             image: None,
         }
+    }
+
+    #[test]
+    fn fixes_exif_times_stored_by_older_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        let f = entry(10, 1);
+        let meta = |taken_at: &str| ImageMeta {
+            width: 1,
+            height: 1,
+            taken_at: Some(taken_at.into()),
+            camera: None,
+        };
+        HashCache::open(&path)
+            .unwrap()
+            .put_images(1, [(&f, &meta("2019-06-18 14-59-14"), None)])
+            .unwrap();
+        let cache = HashCache::open(&path).unwrap();
+        let (got, _) = cache.get_image(&f, 1).unwrap().unwrap();
+        assert_eq!(got.taken_at.as_deref(), Some("2019-06-18 14:59:14"));
+    }
+
+    #[test]
+    fn capture_round_trip_and_invalidation() {
+        let mut cache = HashCache::open_in_memory().unwrap();
+        let f = entry(10, 1);
+        let meta = CaptureMeta {
+            taken_at: Some("2023-07-14 18:22:05".into()),
+            camera: Some("Pixel 7".into()),
+        };
+        cache.put_captures(1, [(&f, &meta)]).unwrap();
+        assert_eq!(cache.get_capture(&f, 1).unwrap(), Some(meta));
+        assert_eq!(cache.get_capture(&f, 2).unwrap(), None, "other version");
+        assert_eq!(
+            cache.get_capture(&entry(10, 2), 1).unwrap(),
+            None,
+            "file changed"
+        );
+
+        let mut renamed = f.clone();
+        renamed.path = PathBuf::from(r"\\NAS\Fotos\2023\b.jpg");
+        cache
+            .rename_paths(&[(f.path.clone(), renamed.path.clone())])
+            .unwrap();
+        assert_eq!(cache.get_capture(&f, 1).unwrap(), None);
+        assert!(
+            cache.get_capture(&renamed, 1).unwrap().is_some(),
+            "follows the file"
+        );
     }
 
     #[test]

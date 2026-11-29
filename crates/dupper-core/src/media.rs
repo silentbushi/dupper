@@ -74,6 +74,17 @@ impl ImageMeta {
     }
 }
 
+/// When and with what a photo or video was shot, as recorded in its metadata (EXIF
+/// for photos, QuickTime tags for videos).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureMeta {
+    /// Local time of capture, `YYYY-MM-DD HH:MM:SS`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+}
+
 /// Perceptual fingerprint of a video: one 64-bit pHash per sampled frame, `None` for
 /// frames too flat (black, single colour) to compare meaningfully.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -12,7 +12,8 @@ use dupper_dedup::{
     DupGroup, ExactStats, MatchKind, ProgressEvent, Stage, find_exact, merge_similar_images,
     merge_similar_videos,
 };
-use dupper_media::{Ffmpeg, analyze_images, analyze_videos};
+use dupper_media::{Ffmpeg, analyze_captures, analyze_images, analyze_videos};
+use dupper_rename::{DateSource, DirIndex, RenameOptions, Status};
 use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyle};
 use serde::Serialize;
 
@@ -35,6 +36,39 @@ struct Cli {
 enum Command {
     /// Analiza una carpeta y reporta duplicados exactos. Solo lectura: no borra nada.
     Scan(ScanArgs),
+    /// Muestra cómo quedarían los nombres con una plantilla. Solo lectura: no
+    /// renombra nada (para aplicar, usa la app, que permite deshacer).
+    Rename(RenameArgs),
+}
+
+#[derive(Args)]
+struct RenameArgs {
+    /// Carpeta a organizar
+    path: PathBuf,
+
+    /// Plantilla del nombre: {fecha:%Y-%m-%d_%H%M%S}, {camara}, {secuencia:03}, {original}
+    #[arg(long, default_value = "{fecha:%Y-%m-%d_%H%M%S}")]
+    plantilla: String,
+
+    /// Carpetas de destino relativas a PATH, p. ej. "{fecha:%Y}/{fecha:%m}"
+    #[arg(long, default_value = "")]
+    carpetas: String,
+
+    /// Deja sin tocar los archivos cuya única fecha es la de modificación
+    #[arg(long)]
+    solo_con_fecha: bool,
+
+    /// Tipos de archivo a incluir
+    #[arg(long, value_enum, default_value_t = Kinds::All)]
+    kinds: Kinds,
+
+    /// Ejemplos a mostrar
+    #[arg(long, default_value_t = 20)]
+    ejemplos: usize,
+
+    /// Guarda el plan completo en este archivo JSON
+    #[arg(short, long, value_name = "ARCHIVO")]
+    out: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -107,7 +141,147 @@ struct Summary {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Scan(args) => run_scan(args),
+        Command::Rename(args) => run_rename(args),
     }
+}
+
+impl Kinds {
+    fn options(self) -> ScanOptions {
+        match self {
+            Kinds::All => ScanOptions::default(),
+            Kinds::Images => ScanOptions {
+                images: true,
+                videos: false,
+            },
+            Kinds::Videos => ScanOptions {
+                images: false,
+                videos: true,
+            },
+        }
+    }
+}
+
+fn run_rename(args: RenameArgs) -> Result<()> {
+    let root = std::path::absolute(&args.path)
+        .with_context(|| format!("Ruta inválida: {}", args.path.display()))?;
+    if !root.is_dir() {
+        bail!("No es una carpeta accesible: {}", root.display());
+    }
+    let opts = RenameOptions {
+        name_template: args.plantilla,
+        folder_template: args.carpetas,
+        skip_undated: args.solo_con_fecha,
+        ..Default::default()
+    };
+    // Fail on a bad template before reading anything.
+    dupper_rename::plan(&root, &[], &[], &opts, &mut DirIndex::new())
+        .map_err(anyhow::Error::msg)?;
+
+    let ffmpeg = Ffmpeg::locate();
+    if ffmpeg.is_none() {
+        eprintln!(
+            "⚠ FFmpeg no encontrado: los videos usarán la fecha del nombre o de modificación."
+        );
+    }
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(storage::default_io_threads(&root))
+        .build()?;
+    let mut cache = HashCache::default_path()
+        .map(|p| HashCache::open(&p))
+        .transpose()?;
+    let started = Instant::now();
+    let no_cancel = AtomicBool::new(false);
+    let spinner = ProgressBar::new_spinner().with_style(
+        ProgressStyle::with_template("{spinner} Listando archivos… {human_pos}").unwrap(),
+    );
+    spinner.enable_steady_tick(Duration::from_millis(100));
+    let scanned = scan(&root, &args.kinds.options(), &no_cancel, |_| spinner.inc(1))?;
+    spinner.finish_and_clear();
+
+    let bar = RwLock::new(ProgressBar::hidden());
+    let progress = |event: ProgressEvent| match event {
+        ProgressEvent::StageStarted { stage, files } => {
+            *bar.write().unwrap() = stage_bar(stage, files as u64);
+        }
+        ProgressEvent::FileDone { .. } => bar.read().unwrap().inc(1),
+    };
+    let analysis = analyze_captures(
+        &scanned.files,
+        ffmpeg.as_ref(),
+        cache.as_mut(),
+        &pool,
+        &no_cancel,
+        &progress,
+    )?;
+    bar.read().unwrap().finish_and_clear();
+
+    let mut dirs = DirIndex::new();
+    dirs.preload(&scanned.files, &pool);
+    let plan_started = Instant::now();
+    let plan = dupper_rename::plan(&root, &scanned.files, &analysis.captures, &opts, &mut dirs)
+        .map_err(anyhow::Error::msg)?;
+    let s = &plan.stats;
+    println!(
+        "✓ {} archivos en {} grupos · {} metadatos desde caché · {}",
+        HumanCount(s.files as u64),
+        HumanCount(s.units as u64),
+        HumanCount(analysis.cache_hits as u64),
+        HumanDuration(started.elapsed())
+    );
+    println!(
+        "  Fecha tomada de: EXIF {} · QuickTime {} · nombre {} · fecha de modificación {}",
+        HumanCount(s.from_exif as u64),
+        HumanCount(s.from_quicktime as u64),
+        HumanCount(s.from_name as u64),
+        HumanCount(s.from_modified as u64)
+    );
+    println!(
+        "  Cambiarían {} archivos ({} con sufijo por conflicto) · {} ya tienen ese nombre · {} sin fecha real omitidos · plan en {} ms",
+        HumanCount(s.moving as u64),
+        HumanCount(s.suffixed as u64),
+        HumanCount(s.unchanged as u64),
+        HumanCount(s.undated as u64),
+        plan_started.elapsed().as_millis()
+    );
+    let rel = |p: &Path| p.strip_prefix(&root).unwrap_or(p).display().to_string();
+    let changing: Vec<_> = plan
+        .units
+        .iter()
+        .filter(|u| matches!(u.status, Status::Rename | Status::Suffixed))
+        .collect();
+    let step = (changing.len() / args.ejemplos.max(1)).max(1);
+    println!("\nEjemplos:");
+    for u in changing.iter().step_by(step).take(args.ejemplos) {
+        let source = match u.source {
+            DateSource::Exif => "EXIF",
+            DateSource::QuickTime => "QuickTime",
+            DateSource::Name => "nombre",
+            DateSource::Modified => "modif.",
+        };
+        println!(
+            "  {:<9} {}  →  {}",
+            source,
+            rel(&u.files[0].from),
+            rel(&u.files[0].to)
+        );
+        for f in &u.files[1..] {
+            println!("  {:<9}   + {}  →  {}", "", rel(&f.from), rel(&f.to));
+        }
+    }
+    if !analysis.errors.is_empty() {
+        println!(
+            "\n⚠ {} archivos sin metadatos legibles",
+            analysis.errors.len()
+        );
+    }
+    if let Some(out) = &args.out {
+        let file =
+            File::create(out).with_context(|| format!("No se pudo crear {}", out.display()))?;
+        serde_json::to_writer_pretty(BufWriter::new(file), &plan)?;
+        println!("\nPlan guardado en {}", out.display());
+    }
+    println!("\nNo se renombró nada: esto es solo una vista previa.");
+    Ok(())
 }
 
 fn run_scan(args: ScanArgs) -> Result<()> {
@@ -141,17 +315,7 @@ fn run_scan(args: ScanArgs) -> Result<()> {
             .with_context(|| format!("No se pudo abrir la caché {}", path.display()))?;
         Some(cache)
     };
-    let opts = match args.kinds {
-        Kinds::All => ScanOptions::default(),
-        Kinds::Images => ScanOptions {
-            images: true,
-            videos: false,
-        },
-        Kinds::Videos => ScanOptions {
-            images: false,
-            videos: true,
-        },
-    };
+    let opts = args.kinds.options();
 
     eprintln!(
         "Analizando {} ({}, {threads} hilos)",
@@ -274,6 +438,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
         Stage::FullHash => "Hash completo",
         Stage::VideoFingerprint => "Huella de video",
         Stage::ImageFingerprint => "Huella de foto",
+        Stage::Metadata => "Metadatos",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(

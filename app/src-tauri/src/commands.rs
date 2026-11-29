@@ -4,10 +4,12 @@ use std::sync::atomic::Ordering;
 
 use dupper_core::{OpOutcome, Operation, ScanOptions, storage};
 use dupper_dedup::{DupGroup, Rule};
+use dupper_rename::RenameOptions;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
+use crate::rename_job::{self, Filter, Preview, RenameSummary};
 use crate::scan_job::{self, Summary};
 
 type CmdResult<T> = Result<T, String>;
@@ -163,32 +165,153 @@ pub fn quarantine(state: State<'_, AppState>, paths: Vec<PathBuf>) -> CmdResult<
     Ok(outcome)
 }
 
-#[tauri::command]
-pub fn list_operations(state: State<'_, AppState>) -> CmdResult<Vec<Operation>> {
-    state
-        .journal
-        .lock()
-        .unwrap()
-        .list(100)
-        .map_err(|e| e.to_string())
+/// Runs `f` on a blocking thread: journal operations over a NAS can take minutes
+/// and must not freeze the window.
+async fn blocking<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&AppState) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<AppState>()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn undo_operation(state: State<'_, AppState>, id: i64) -> CmdResult<OpOutcome> {
-    state
-        .journal
-        .lock()
-        .unwrap()
-        .undo(id)
-        .map_err(|e| e.to_string())
+pub async fn list_operations(app: AppHandle) -> CmdResult<Vec<Operation>> {
+    blocking(app, |state| {
+        state
+            .journal
+            .lock()
+            .unwrap()
+            .list(100)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn purge_operation(state: State<'_, AppState>, id: i64) -> CmdResult<OpOutcome> {
-    state
-        .journal
-        .lock()
-        .unwrap()
-        .purge(id)
-        .map_err(|e| e.to_string())
+pub async fn undo_operation(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
+    blocking(app, move |state| {
+        let outcome = state
+            .journal
+            .lock()
+            .unwrap()
+            .undo(id)
+            .map_err(|e| e.to_string())?;
+        crate::follow_moves(state, &outcome.moved);
+        Ok(outcome)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn purge_operation(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
+    blocking(app, move |state| {
+        state
+            .journal
+            .lock()
+            .unwrap()
+            .purge(id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn rename_prepare(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: PathBuf,
+    images: bool,
+    videos: bool,
+) -> CmdResult<()> {
+    let root = std::path::absolute(&root).map_err(|e| e.to_string())?;
+    if !root.is_dir() {
+        return Err(format!("No es una carpeta accesible: {}", root.display()));
+    }
+    if !images && !videos {
+        return Err("Elige al menos fotos o videos".into());
+    }
+    if state.renaming.swap(true, Ordering::SeqCst) {
+        return Err("Ya hay un renombrado en curso".into());
+    }
+    state.rename_cancel.store(false, Ordering::SeqCst);
+    rename_job::spawn_prepare(app, root, ScanOptions { images, videos });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn rename_cancel(state: State<'_, AppState>) {
+    state.rename_cancel.store(true, Ordering::SeqCst);
+}
+
+#[derive(Serialize)]
+pub struct RenameStatus {
+    summary: Option<RenameSummary>,
+    busy: bool,
+}
+
+#[tauri::command]
+pub fn rename_status(state: State<'_, AppState>) -> RenameStatus {
+    RenameStatus {
+        summary: state
+            .rename
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|s| s.summary.clone()),
+        busy: state.renaming.load(Ordering::SeqCst),
+    }
+}
+
+/// The plan for `options`: totals plus up to `limit` rows matching `filter`.
+#[tauri::command]
+pub async fn rename_preview(
+    app: AppHandle,
+    options: RenameOptions,
+    filter: Filter,
+    limit: usize,
+) -> CmdResult<Preview> {
+    blocking(app, move |state| {
+        let mut guard = state.rename.lock().unwrap();
+        let session = guard.as_mut().ok_or("Primero analiza una carpeta")?;
+        let plan = session.plan(&options)?;
+        Ok(rename_job::preview(&plan, &session.root, filter, limit))
+    })
+    .await
+}
+
+/// Starts renaming per `options`; returns how many files will move. Progress and the
+/// outcome arrive as events.
+#[tauri::command]
+pub async fn rename_apply(app: AppHandle, options: RenameOptions) -> CmdResult<usize> {
+    let handle = app.clone();
+    blocking(app, move |state| {
+        if state.renaming.swap(true, Ordering::SeqCst) {
+            return Err("Ya hay un renombrado en curso".into());
+        }
+        let planned = {
+            let mut guard = state.rename.lock().unwrap();
+            guard
+                .as_mut()
+                .ok_or_else(|| "Primero analiza una carpeta".to_string())
+                .and_then(|s| Ok((s.root.clone(), s.plan(&options)?)))
+        };
+        let (root, plan) = match planned {
+            Ok(p) if !p.1.moves().is_empty() => p,
+            Ok(_) => {
+                state.renaming.store(false, Ordering::SeqCst);
+                return Err("No hay nada que renombrar".into());
+            }
+            Err(e) => {
+                state.renaming.store(false, Ordering::SeqCst);
+                return Err(e);
+            }
+        };
+        let count = plan.moves().len();
+        state.rename_cancel.store(false, Ordering::SeqCst);
+        rename_job::spawn_apply(handle, root, plan);
+        Ok(count)
+    })
+    .await
 }

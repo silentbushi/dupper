@@ -8,6 +8,8 @@ pub enum Stage {
     FullHash,
     VideoFingerprint,
     ImageFingerprint,
+    /// Capture date and camera, for renaming.
+    Metadata,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -77,6 +77,7 @@ enum StageName {
     FullHash,
     VideoFingerprint,
     ImageFingerprint,
+    Metadata,
 }
 
 impl From<Stage> for StageName {
@@ -86,6 +87,7 @@ impl From<Stage> for StageName {
             Stage::FullHash => Self::FullHash,
             Stage::VideoFingerprint => Self::VideoFingerprint,
             Stage::ImageFingerprint => Self::ImageFingerprint,
+            Stage::Metadata => Self::Metadata,
         }
     }
 }

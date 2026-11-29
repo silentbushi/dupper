@@ -105,10 +105,12 @@ export interface OpOutcome {
   failed: ScanError[];
 }
 
-export type OpState = "quarantined" | "restored" | "purged";
+export type OpKind = "quarantine" | "rename";
+export type OpState = "quarantined" | "applied" | "restored" | "purged";
 
 export interface Operation {
   id: number;
+  kind: OpKind;
   root: string;
   created_at: number;
   state: OpState;
@@ -118,6 +120,85 @@ export interface Operation {
 
 export interface Capabilities {
   ffmpeg: boolean;
+}
+
+// Renaming (src-tauri/src/rename_job.rs, crates/dupper-rename).
+
+export interface RenameOptions {
+  /** e.g. "{fecha:%Y-%m-%d_%H%M%S}_{camara}". The extension is kept from the file. */
+  name_template: string;
+  /** e.g. "{fecha:%Y}/{fecha:%m}"; empty keeps files in their folder. */
+  folder_template: string;
+  on_conflict: "suffix" | "skip";
+  keep_live_photos: boolean;
+  keep_raw_jpeg: boolean;
+  keep_sidecars: boolean;
+  lowercase_ext: boolean;
+  skip_undated: boolean;
+}
+
+export type DateSource = "exif" | "quick_time" | "name" | "modified";
+export type RenameRowStatus = "rename" | "suffixed" | "unchanged" | "skipped" | "undated";
+export type RenameFilter = "changes" | "conflicts" | "unchanged" | "all";
+
+export interface RenameStats {
+  units: number;
+  files: number;
+  /** Files whose path changes. */
+  moving: number;
+  renamed: number;
+  suffixed: number;
+  unchanged: number;
+  skipped: number;
+  undated: number;
+  from_exif: number;
+  from_quicktime: number;
+  from_name: number;
+  from_modified: number;
+}
+
+export interface RenameRow {
+  /** Relative to the prepared folder. */
+  old: string;
+  /** Pair and sidecars that travel along, by current name. */
+  with: string[];
+  /** Relative folder with trailing separator ("" for the root). */
+  new_dir: string;
+  new_name: string;
+  source: DateSource;
+  /** "YYYY-MM-DD HH:MM:SS" */
+  date: string;
+  status: RenameRowStatus;
+}
+
+export interface RenamePreview {
+  stats: RenameStats;
+  /** Rows matching the filter; `rows` holds the first of them. */
+  matching: number;
+  rows: RenameRow[];
+}
+
+export interface RenameSummary {
+  root: string;
+  network: boolean;
+  files: number;
+  images: number;
+  videos: number;
+  ffmpeg: boolean;
+  metadata_errors: number;
+  elapsed_ms: number;
+}
+
+export interface RenameProgress {
+  step: "listing" | "metadata" | "folders" | "applying";
+  done: number;
+  /** 0 when unknown. */
+  total: number;
+}
+
+export interface RenameApplied {
+  outcome: OpOutcome;
+  cancelled: boolean;
 }
 
 export const api = {
@@ -137,4 +218,12 @@ export const api = {
   listOperations: () => invoke<Operation[]>("list_operations"),
   undoOperation: (id: number) => invoke<OpOutcome>("undo_operation", { id }),
   purgeOperation: (id: number) => invoke<OpOutcome>("purge_operation", { id }),
+  renamePrepare: (root: string, images: boolean, videos: boolean) =>
+    invoke<void>("rename_prepare", { root, images, videos }),
+  renameCancel: () => invoke<void>("rename_cancel"),
+  renameStatus: () => invoke<{ summary: RenameSummary | null; busy: boolean }>("rename_status"),
+  renamePreview: (options: RenameOptions, filter: RenameFilter, limit: number) =>
+    invoke<RenamePreview>("rename_preview", { options, filter, limit }),
+  /** Starts renaming in the background; returns how many files will move. */
+  renameApply: (options: RenameOptions) => invoke<number>("rename_apply", { options }),
 };

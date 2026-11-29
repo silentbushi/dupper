@@ -1,4 +1,4 @@
-import { Trash2, Undo2 } from "lucide-react";
+import { PenLine, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Modal } from "../components/Modal";
 import { api, type OpOutcome, type OpState, type Operation } from "../lib/api";
@@ -7,12 +7,14 @@ import { useStore } from "../store";
 
 const STATE_CHIP: Record<OpState, { text: string; cls: string }> = {
   quarantined: { text: "En cuarentena", cls: "bg-warn-bg text-warn" },
-  restored: { text: "Restaurado", cls: "bg-accent-soft text-accent" },
+  applied: { text: "Renombrado", cls: "bg-accent-soft text-accent" },
+  restored: { text: "Deshecho", cls: "bg-[#1f262b] text-muted" },
   purged: { text: "Eliminado", cls: "bg-[#1f262b] text-dim" },
 };
 
 export function History() {
   const showToast = useStore((s) => s.showToast);
+  const filesMoved = useStore((s) => s.filesMoved);
   const [ops, setOps] = useState<Operation[] | null>(null);
   const [purging, setPurging] = useState<Operation | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -36,7 +38,11 @@ export function History() {
   const run = async (op: Operation, action: "undo" | "purge") => {
     setBusy(op.id);
     try {
-      if (action === "undo") {
+      if (action === "undo" && op.kind === "rename") {
+        const out = await api.undoOperation(op.id);
+        report("recuperaron su nombre anterior", out);
+        filesMoved();
+      } else if (action === "undo") {
         report("restaurados", await api.undoOperation(op.id), " Vuelve a escanear para verlos en Duplicados.");
       } else {
         report("eliminados definitivamente", await api.purgeOperation(op.id));
@@ -54,7 +60,8 @@ export function History() {
       <header className="flex flex-col gap-1">
         <h1 className="text-[22px] font-semibold tracking-tight">Historial</h1>
         <p className="text-muted">
-          Cada envío a la cuarentena es una operación. Restáurala si te equivocaste, o vacíala para liberar el espacio.
+          Cada envío a la cuarentena y cada renombrado es una operación. Deshazla si te equivocaste, o vacía la
+          cuarentena para liberar el espacio.
         </p>
       </header>
 
@@ -64,32 +71,40 @@ export function History() {
         <ol className="card flex flex-col">
           {ops.map((op, i) => {
             const chip = STATE_CHIP[op.state];
+            const rename = op.kind === "rename";
             return (
               <li key={op.id} className={`flex flex-wrap items-center gap-4 p-4 ${i > 0 ? "border-t border-line" : ""}`}>
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-danger-bg text-danger">
-                  <Trash2 size={15} />
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-md ${
+                    rename ? "bg-accent-soft text-accent" : "bg-danger-bg text-danger"
+                  }`}
+                >
+                  {rename ? <PenLine size={15} /> : <Trash2 size={15} />}
                 </span>
                 <div className="flex min-w-0 grow flex-col">
                   <span>
-                    {formatCount(op.files)} archivos · {formatBytes(op.bytes)}
+                    {rename ? "Renombrado de " : "Cuarentena de "}
+                    {formatCount(op.files)} archivos{rename ? "" : ` · ${formatBytes(op.bytes)}`}
                     <span className={`chip ml-2 ${chip.cls}`}>{chip.text}</span>
                   </span>
                   <span className="truncate text-xs text-dim">
                     {formatUnix(op.created_at)} · <span className="font-mono">{op.root}</span>
                   </span>
                 </div>
-                {op.state === "quarantined" && (
+                {(op.state === "quarantined" || op.state === "applied") && (
                   <div className="flex gap-2">
                     <button className="btn h-8 text-xs" disabled={busy !== null} onClick={() => void run(op, "undo")}>
-                      <Undo2 size={14} /> {busy === op.id ? "Restaurando…" : "Deshacer"}
+                      <Undo2 size={14} /> {busy === op.id ? "Deshaciendo…" : "Deshacer"}
                     </button>
-                    <button
-                      className="btn btn-ghost h-8 text-xs text-danger"
-                      disabled={busy !== null}
-                      onClick={() => setPurging(op)}
-                    >
-                      Vaciar
-                    </button>
+                    {op.state === "quarantined" && (
+                      <button
+                        className="btn btn-ghost h-8 text-xs text-danger"
+                        disabled={busy !== null}
+                        onClick={() => setPurging(op)}
+                      >
+                        Vaciar
+                      </button>
+                    )}
                   </div>
                 )}
               </li>

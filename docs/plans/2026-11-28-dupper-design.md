@@ -166,11 +166,16 @@ dupper/
 
 ## 5. Módulo de renombrado / organización
 
-- Plantillas: `{date:%Y-%m-%d_%H%M%S}_{camera}_{seq:03}.{ext}`, carpetas `{date:%Y}/{date:%m}`.
-- Fuentes de fecha en orden: EXIF `DateTimeOriginal` → QuickTime `creation_time` (ffprobe) → fecha en el nombre (regex tipo `IMG_20230514_...`, `WhatsApp Image ...`) → mtime.
-- Preview en tabla (antes → después), resolución de conflictos (sufijo, saltar, sobrescribir no permitido).
-- Ejecución con journal → deshacer completo.
-- Acciones extra: mover a estructura año/mes, mantener pares (`.jpg` + `.xmp`, `.HEIC` + `.MOV` de Live Photos) juntos.
+Implementado en fase 4 (`dupper-rename`, portable; lectura de metadatos en `dupper-media::capture`).
+
+- Plantillas: `{fecha:%Y-%m-%d_%H%M%S}_{camara}_{secuencia:03}_{original}` (la extensión se conserva), carpetas `{fecha:%Y}/{fecha:%m}` relativas a la carpeta elegida. `{secuencia}` numera por orden de captura dentro de cada carpeta de destino. Nombres saneados para Windows (caracteres prohibidos, nombres reservados, máx. 120 caracteres); los separadores que deja un campo vacío (sin cámara) se eliminan.
+- Fuentes de fecha en orden: EXIF `DateTimeOriginal` → QuickTime (`com.apple.quicktime.creationdate` con hora local; si no, `creation_time` UTC convertido a hora local) → fecha en el nombre (`IMG_20230514_193201`, `PXL_…`, `Screenshot_2021-03-02-16-03-11`, `WhatsApp Image 2022-03-04 at 10.15.22`, marcas Unix de 13 dígitos) → mtime. Un nombre con solo el día toma la hora del mtime si coincide el día.
+  - **Aprendido en el NAS:** los números de 10 dígitos son IDs de descarga (`1105492443.jpg`), no segundos Unix: se descartan. En una biblioteca de descargas/IA el 84 % solo tiene mtime (fecha de copia, miles de archivos en el mismo segundo) → opción **"Omitir archivos sin fecha real"**.
+- Lectura barata: fotos = primeros 256 KB (HEIC/RAW/WebP buscan más adentro si hace falta) o la caché de la búsqueda de similares; videos = un `ffprobe` de etiquetas. Todo en caché (`captures`). En `Z:\zen` (30 k archivos): 2 min la primera vez, 11 s después.
+- Unidades que se renombran juntas: mismo nombre en la misma carpeta → Live Photos (imagen + video), RAW + JPEG; sidecars `.xmp`/`.aae` (`IMG_1.xmp` y `IMG_1.HEIC.aae`). El archivo principal (RAW > HEIC > imagen > video) aporta fecha y cámara.
+- Conflictos: sufijo `_2`, `_3`… o dejar el archivo; nunca sobrescribir. Un destino ocupado por otro archivo del lote que se mueve cuenta como libre; volver a aplicar la misma plantilla no cambia nada. El índice de carpetas se lee una vez en paralelo (el plan de 30 k archivos tarda ~0,4 s).
+- Ejecución con journal (`OpKind::Rename`): orden que nunca pisa nada (cadenas e intercambios A↔B resueltos con un nombre temporal), cambios solo de mayúsculas en Windows, carpetas vaciadas eliminadas; deshacer con el mismo algoritmo. La caché de hashes/huellas sigue a los archivos renombrados (`HashCache::rename_paths`), así renombrar videos no obliga a recalcular sus huellas.
+- CLI `dupper rename RUTA --plantilla … --carpetas … [--solo-con-fecha]`: solo vista previa; aplicar es desde la app (con deshacer).
 
 ## 6. Módulo de reconocimiento facial (solo PC con GPU)
 
