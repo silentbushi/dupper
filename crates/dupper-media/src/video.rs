@@ -19,8 +19,14 @@ pub const FINGERPRINT_VERSION: i64 = 1;
 /// Frames sampled per video, evenly spaced at 10 %, 20 % … 90 % of its duration.
 pub const FRAMES: usize = 9;
 
+/// Up to this length the whole video is decoded once instead of seeking. AI clips
+/// often have a single keyframe, so each accurate seek decodes from the start; on
+/// the library this was calibrated on, one pass was 2-3x faster up to 30 s and lost
+/// beyond it. Both paths yield identical frames.
+const SEQUENTIAL_MAX_MS: u64 = 30_000;
+
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
-const FRAME_TIMEOUT: Duration = Duration::from_secs(30);
+const FRAMES_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Deserialize)]
 struct Probe {
@@ -90,42 +96,102 @@ pub fn probe(ff: &Ffmpeg, path: &Path) -> io::Result<VideoMeta> {
 /// Hashes `FRAMES` evenly spaced frames. A frame that can't be decoded counts as
 /// "no information" rather than failing the whole video.
 pub fn fingerprint(ff: &Ffmpeg, path: &Path, duration_ms: u64) -> VideoFingerprint {
-    let frames = (1..=FRAMES)
+    let times: Vec<String> = (1..=FRAMES)
         .map(|i| {
             let seconds = duration_ms as f64 / 1000.0 * i as f64 / (FRAMES + 1) as f64;
-            frame_hash(ff, path, seconds)
+            format!("{seconds:.3}")
         })
         .collect();
-    VideoFingerprint { frames }
+    let frames = (duration_ms <= SEQUENTIAL_MAX_MS)
+        .then(|| sequential_frames(ff, path, &times))
+        .flatten()
+        .unwrap_or_else(|| seek_frames(ff, path, &times));
+    VideoFingerprint {
+        frames: frames
+            .iter()
+            .map(|f| f.as_deref().and_then(phash))
+            .collect(),
+    }
 }
 
-fn frame_hash(ff: &Ffmpeg, path: &Path, seconds: f64) -> Option<u64> {
-    let mut args: Vec<OsString> = vec![
-        "-v".into(),
-        "error".into(),
-        "-ss".into(),
-        format!("{seconds:.3}").into(),
-        "-i".into(),
-    ];
-    args.push(path.into());
-    let scale = format!("scale={SIDE}:{SIDE}:flags=area,format=gray");
+/// Grayscale `SIDE`×`SIDE` frame; `None` when the decoder produced nothing there.
+type Frame = Option<Vec<u8>>;
+
+fn scale_filter() -> String {
+    format!("scale={SIDE}:{SIDE}:flags=area,format=gray")
+}
+
+/// Decodes the video once, keeping the first frame at or after each timestamp: the
+/// same frame an accurate `-ss` seek lands on. `None` unless every frame was found
+/// (the stream may end before the container's duration), so the caller can fall
+/// back to seeking and learn which ones are missing.
+fn sequential_frames(ff: &Ffmpeg, path: &Path, times: &[String]) -> Option<Vec<Frame>> {
+    let select = times
+        .iter()
+        .map(|t| format!("gte(t\\,{t})*lt(prev_t\\,{t})"))
+        .collect::<Vec<_>>()
+        .join("+");
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into(), path.into()];
     args.extend(
         [
-            "-frames:v",
-            "1",
             "-an",
             "-sn",
             "-vf",
-            &scale,
+            &format!("select='{select}',{}", scale_filter()),
+            "-fps_mode",
+            "passthrough",
             "-f",
             "rawvideo",
             "-",
         ]
         .map(OsString::from),
     );
-    let out = ff.ffmpeg(&args, FRAME_TIMEOUT).ok()?;
-    // Anything else means the seek landed past the last frame or decoding failed.
-    (out.len() == SIDE * SIDE).then(|| phash(&out)).flatten()
+    let out = ff.ffmpeg(&args, FRAMES_TIMEOUT).ok()?;
+    (out.len() == SIDE * SIDE * times.len())
+        .then(|| out.chunks(SIDE * SIDE).map(|f| Some(f.to_vec())).collect())
+}
+
+/// One accurate seek per timestamp, all in a single FFmpeg process: one input per
+/// seek, each mapped to its own output file so a failed seek leaves just its slot
+/// empty.
+fn seek_frames(ff: &Ffmpeg, path: &Path, times: &[String]) -> Vec<Frame> {
+    let Ok(dir) = tempfile::tempdir() else {
+        return vec![None; times.len()];
+    };
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
+    for t in times {
+        args.extend(["-ss".into(), t.into(), "-i".into(), path.into()]);
+    }
+    let outputs: Vec<_> = (0..times.len())
+        .map(|k| dir.path().join(format!("{k}.raw")))
+        .collect();
+    let scale = scale_filter();
+    for (k, out) in outputs.iter().enumerate() {
+        let map = format!("{k}:v:0");
+        args.extend(
+            [
+                "-map",
+                &map,
+                "-frames:v",
+                "1",
+                "-an",
+                "-sn",
+                "-vf",
+                &scale,
+                "-f",
+                "rawvideo",
+            ]
+            .map(OsString::from),
+        );
+        args.push(out.into());
+    }
+    // A seek past the last frame can make FFmpeg report failure while the other
+    // outputs are fine, so the outputs are read regardless.
+    let _ = ff.ffmpeg(&args, FRAMES_TIMEOUT);
+    outputs
+        .iter()
+        .map(|out| std::fs::read(out).ok().filter(|f| f.len() == SIDE * SIDE))
+        .collect()
 }
 
 #[derive(Debug, Default)]
@@ -223,4 +289,43 @@ pub fn analyze_videos(
     }
     analysis.cache_hits = hits.into_inner();
     Ok(analysis)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    #[test]
+    fn sequential_and_seeking_pick_the_same_frames() {
+        let Some(ff) = Ffmpeg::locate() else {
+            eprintln!("FFmpeg not found; skipping");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // A single keyframe (like many AI clips) and a regular 1 s GOP.
+        for gop in ["1000", "25"] {
+            let clip = dir.path().join(format!("g{gop}.mp4"));
+            let ok = Command::new("ffmpeg")
+                .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+                .arg("testsrc2=size=320x240:rate=25:duration=12")
+                .args(["-c:v", "libx264", "-g", gop, "-bf", "2"])
+                .arg(&clip)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok);
+            let mut times: Vec<String> = (1..=FRAMES)
+                .map(|i| format!("{:.3}", 12.0 * i as f64 / (FRAMES + 1) as f64))
+                .collect();
+            let seq = sequential_frames(&ff, &clip, &times).expect("every frame found");
+            assert_eq!(seq, seek_frames(&ff, &clip, &times), "gop {gop}");
+
+            times.push("30.000".into());
+            assert!(sequential_frames(&ff, &clip, &times).is_none());
+            let seek = seek_frames(&ff, &clip, &times);
+            assert!(seek[..FRAMES].iter().all(Option::is_some));
+            assert_eq!(seek[FRAMES], None, "past the end");
+        }
+    }
 }

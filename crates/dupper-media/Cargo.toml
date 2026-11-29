@@ -12,7 +12,7 @@ kamadak-exif = "0.6.2"
 rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+tempfile = "3.27.0"
 
 [dev-dependencies]
 dupper-dedup = { path = "../dupper-dedup" }
-tempfile = "3.27.0"
