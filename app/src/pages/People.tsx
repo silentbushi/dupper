@@ -349,7 +349,7 @@ function SearchCard() {
   const start = async () => {
     const folder = root.trim();
     try {
-      await api.facesAnalyze(folder);
+      await api.facesAnalyze(folder, useStore.getState().prefs.facesVideos);
       setFacesJob({ root: folder, progress: null, startedAt: Date.now() });
       addRecent(folder);
     } catch (e) {

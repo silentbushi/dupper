@@ -59,6 +59,10 @@ export interface Prefs {
   /** Search for similar photos and videos when scanning. */
   scanSimilar: boolean;
   rename: RenameOptions;
+  /** Quarantines older than this many days are emptied when Dupper starts; null never. */
+  quarantineDays: number | null;
+  /** Face searches also look at videos. */
+  facesVideos: boolean;
 }
 
 export interface Toast {
@@ -79,6 +83,8 @@ function loadPrefs(): Prefs {
     rules: DEFAULT_RULES,
     scanSimilar: true,
     rename: DEFAULT_RENAME,
+    quarantineDays: null,
+    facesVideos: true,
   };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
@@ -103,6 +109,8 @@ function loadPrefs(): Prefs {
       rules: [...stored, ...missing],
       scanSimilar: p.scanSimilar ?? true,
       rename: { ...DEFAULT_RENAME, ...p.rename },
+      quarantineDays: p.quarantineDays ?? null,
+      facesVideos: p.facesVideos ?? true,
     };
   } catch {
     return fallback;

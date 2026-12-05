@@ -2,6 +2,7 @@ mod commands;
 mod faces_job;
 mod rename_job;
 mod scan_job;
+mod settings;
 mod throttle;
 
 use std::collections::HashMap;
@@ -147,6 +148,9 @@ pub fn run() {
             commands::person_forget,
             commands::faces_move,
             commands::faces_remove,
+            settings::storage_info,
+            settings::clear_storage,
+            settings::quarantine_expired,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dupper");

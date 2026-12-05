@@ -40,6 +40,11 @@ impl Ffmpeg {
         })
     }
 
+    /// Where `ffmpeg` was found.
+    pub fn path(&self) -> &Path {
+        &self.ffmpeg
+    }
+
     pub fn ffmpeg<S: AsRef<OsStr>>(&self, args: &[S], timeout: Duration) -> io::Result<Vec<u8>> {
         run(&self.ffmpeg, args, timeout)
     }

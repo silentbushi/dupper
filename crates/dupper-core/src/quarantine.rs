@@ -445,13 +445,28 @@ impl Journal {
     /// Most recent operations first. Files/bytes count what the operation still holds
     /// (quarantined), or what it handled once restored or purged.
     pub fn list(&self, limit: usize) -> Result<Vec<Operation>> {
-        let mut stmt = self.conn.prepare(
+        self.operations("1", params![limit as i64])
+    }
+
+    /// Quarantines still pending that were made before `before` (Unix seconds),
+    /// oldest first: what an automatic purge would delete.
+    pub fn expired(&self, before: i64) -> Result<Vec<Operation>> {
+        let mut ops = self.operations(
+            "o.kind = 'quarantine' AND o.state = 'quarantined' AND o.created_at < ?2",
+            params![i64::MAX, before],
+        )?;
+        ops.reverse();
+        Ok(ops)
+    }
+
+    fn operations(&self, filter: &str, values: impl rusqlite::Params) -> Result<Vec<Operation>> {
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT o.id, o.kind, o.root, o.created_at, o.state, COUNT(i.rowid), COALESCE(SUM(i.size), 0)
              FROM operations o LEFT JOIN items i ON i.op_id = o.id
-             GROUP BY o.id ORDER BY o.id DESC LIMIT ?1",
-        )?;
+             WHERE {filter} GROUP BY o.id ORDER BY o.id DESC LIMIT ?1"
+        ))?;
         let ops = stmt
-            .query_map(params![limit as i64], |r| {
+            .query_map(values, |r| {
                 Ok(Operation {
                     id: r.get(0)?,
                     kind: OpKind::parse(&r.get::<_, String>(1)?),
@@ -694,6 +709,29 @@ mod tests {
         assert!(!f.path.exists());
         assert!(!root.join(QUARANTINE_DIR).exists());
         assert_eq!(j.list(10).unwrap()[0].state, OpState::Purged);
+    }
+
+    #[test]
+    fn expired_lists_only_old_pending_quarantines() {
+        let (_dir, root, f) = setup();
+        let mut j = Journal::open_in_memory().unwrap();
+        let old = j.quarantine(&root, std::slice::from_ref(&f)).unwrap().operation_id.unwrap();
+        let g = write(&root, "otra.jpg", "dos");
+        let recent = j.quarantine(&root, std::slice::from_ref(&g)).unwrap().operation_id.unwrap();
+        let h = write(&root, "tercera.jpg", "tres");
+        let restored = j.quarantine(&root, std::slice::from_ref(&h)).unwrap().operation_id.unwrap();
+        j.undo(restored).unwrap();
+        let day = 86_400;
+        let now = now();
+        for (op, age) in [(old, 40 * day), (recent, 2 * day), (restored, 40 * day)] {
+            j.conn
+                .execute("UPDATE operations SET created_at = ?2 WHERE id = ?1", params![op, now - age])
+                .unwrap();
+        }
+        let expired = j.expired(now - 30 * day).unwrap();
+        assert_eq!(expired.iter().map(|o| o.id).collect::<Vec<_>>(), [old]);
+        assert_eq!((expired[0].files, expired[0].bytes), (1, 4));
+        assert_eq!(j.list(10).unwrap().len(), 3);
     }
 
     #[test]

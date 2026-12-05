@@ -291,6 +291,26 @@ export interface FacesProgress {
   total: number;
 }
 
+// Settings (src-tauri/src/settings.rs).
+
+/** What Dupper keeps in its data folder. */
+export type StorageKind = "cache" | "thumbs" | "faces" | "models" | "journal";
+
+export interface StorageInfo {
+  data_dir: string;
+  items: { kind: StorageKind; bytes: number }[];
+  /** Where FFmpeg was found. */
+  ffmpeg: string | null;
+}
+
+export interface ExpiredQuarantine {
+  operations: number;
+  files: number;
+  bytes: number;
+  /** Filled when the files were deleted. */
+  failed: ScanError[];
+}
+
 /** URL of a face's thumbnail, served from the face library. */
 export const faceThumb = (id: number) => convertFileSrc(String(id), "face");
 
@@ -320,7 +340,7 @@ export const api = {
   /** Starts renaming in the background; returns how many files will move. */
   renameApply: (options: RenameOptions) => invoke<number>("rename_apply", { options }),
   facesStatus: () => invoke<FacesStatus>("faces_status"),
-  facesAnalyze: (root: string) => invoke<void>("faces_analyze", { root }),
+  facesAnalyze: (root: string, videos: boolean) => invoke<void>("faces_analyze", { root, videos }),
   facesCancel: () => invoke<void>("faces_cancel"),
   peopleList: (includeHidden: boolean) => invoke<PersonGroup[]>("people_list", { includeHidden }),
   personFaces: (key: GroupKey, media: MediaFilter, offset: number, limit: number) =>
@@ -332,4 +352,9 @@ export const api = {
   personForget: (person: number) => invoke<void>("person_forget", { person }),
   facesMove: (faces: number[], person: number) => invoke<void>("faces_move", { faces, person }),
   facesRemove: (faces: number[]) => invoke<void>("faces_remove", { faces }),
+  storageInfo: () => invoke<StorageInfo>("storage_info"),
+  clearStorage: (kind: StorageKind) => invoke<void>("clear_storage", { kind }),
+  /** Quarantines older than `days`; with `purge` their files are deleted for good. */
+  quarantineExpired: (days: number, purge: boolean) =>
+    invoke<ExpiredQuarantine>("quarantine_expired", { days, purge }),
 };

@@ -169,7 +169,7 @@ pub fn quarantine(state: State<'_, AppState>, paths: Vec<PathBuf>) -> CmdResult<
 
 /// Runs `f` on a blocking thread: journal operations over a NAS can take minutes
 /// and must not freeze the window.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&AppState) -> CmdResult<T> + Send + 'static,
 ) -> CmdResult<T> {
@@ -346,10 +346,15 @@ pub async fn faces_status(app: AppHandle) -> CmdResult<FacesStatus> {
     .await
 }
 
-/// Starts looking for faces in the photos of `root`; progress and the result arrive
+/// Starts looking for faces in the photos (and, with `videos`, the videos) of `root`; progress and the result arrive
 /// as events.
 #[tauri::command]
-pub fn faces_analyze(app: AppHandle, state: State<'_, AppState>, root: PathBuf) -> CmdResult<()> {
+pub fn faces_analyze(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: PathBuf,
+    videos: Option<bool>,
+) -> CmdResult<()> {
     let root = std::path::absolute(&root).map_err(|e| e.to_string())?;
     if !root.is_dir() {
         return Err(format!("No es una carpeta accesible: {}", root.display()));
@@ -363,7 +368,7 @@ pub fn faces_analyze(app: AppHandle, state: State<'_, AppState>, root: PathBuf) 
         return Err(e.to_string());
     }
     state.faces_cancel.store(false, Ordering::SeqCst);
-    faces_job::spawn(app, root);
+    faces_job::spawn(app, root, videos.unwrap_or(true));
     Ok(())
 }
 

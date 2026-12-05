@@ -18,9 +18,9 @@ import { Duplicates } from "./pages/Duplicates";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
 import { People } from "./pages/People";
-import { Placeholder } from "./pages/Placeholder";
 import { Rename } from "./pages/Rename";
 import { Scan } from "./pages/Scan";
+import { Settings } from "./pages/Settings";
 import { useStore } from "./store";
 
 export default function App() {
@@ -105,6 +105,22 @@ export default function App() {
     void api.facesStatus().then((f) => {
       if (f.busy && !s().facesJob) s().setFacesJob({ root: "", progress: null, startedAt: Date.now() });
     });
+    // Automatic purge of old quarantines, when turned on in Ajustes.
+    const days = s().prefs.quarantineDays;
+    if (days !== null) {
+      api.quarantineExpired(days, true).then(
+        (out) => {
+          if (out.files === 0 && out.failed.length === 0) return;
+          s().showToast({
+            kind: out.failed.length > 0 ? "warn" : "ok",
+            text:
+              `Cuarentena vaciada: ${formatCount(out.files)} archivos de más de ${days} días eliminados (${formatBytes(out.bytes)}).` +
+              (out.failed.length > 0 ? ` ${formatCount(out.failed.length)} con error: ${out.failed[0].message}` : ""),
+          });
+        },
+        (e) => s().showToast({ kind: "error", text: `No se pudo vaciar la cuarentena: ${String(e)}` }),
+      );
+    }
     return () => unlisten.forEach((p) => void p.then((off) => off()));
   }, []);
 
@@ -118,13 +134,7 @@ export default function App() {
         {page === "history" && <History />}
         {page === "rename" && <Rename />}
         {page === "people" && <People />}
-        {page === "settings" && (
-          <Placeholder
-            title="Ajustes"
-            phase={6}
-            text="Por ahora: las reglas de auto-selección se configuran desde Duplicados › Auto-seleccionar, y las carpetas recientes se guardan solas."
-          />
-        )}
+        {page === "settings" && <Settings />}
       </main>
       <Toast />
     </div>

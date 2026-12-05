@@ -49,7 +49,7 @@ pub struct FacesSummary {
     pub videos_analyzed: usize,
     /// People found in the videos analysed in this run (once per video).
     pub video_faces: usize,
-    /// False when FFmpeg is missing and videos were skipped.
+    /// False when videos were skipped (turned off, or FFmpeg is missing).
     pub videos_searched: bool,
     pub errors: usize,
     pub first_error: Option<String>,
@@ -65,10 +65,10 @@ struct Failed {
 
 /// Emits `faces-progress`, then `faces-done` (with a [`FacesSummary`]) or
 /// `faces-failed`.
-pub fn spawn(app: AppHandle, root: PathBuf) {
+pub fn spawn(app: AppHandle, root: PathBuf, videos: bool) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        match run(&app, &state, root) {
+        match run(&app, &state, root, videos) {
             Ok(summary) => {
                 *state.faces_summary.lock().unwrap() = Some(summary.clone());
                 let _ = app.emit("faces-done", &summary);
@@ -87,7 +87,7 @@ pub fn spawn(app: AppHandle, root: PathBuf) {
     });
 }
 
-fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<FacesSummary> {
+fn run(app: &AppHandle, state: &AppState, root: PathBuf, search_videos: bool) -> dupper_core::Result<FacesSummary> {
     let started = Instant::now();
     let cancel = Arc::clone(&state.faces_cancel);
     let emitter = Throttle::new(app.clone(), "faces-progress");
@@ -159,7 +159,7 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
         &cancel,
         &progress,
     )?;
-    let videos = match state.ffmpeg.as_ref() {
+    let videos = match state.ffmpeg.as_ref().filter(|_| search_videos) {
         Some(ff) => {
             let video_pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(storage::default_video_threads(&root).min(VIDEO_THREADS))

@@ -54,8 +54,8 @@ export function Sidebar() {
       <FacesTask />
       <div className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] text-dim">
         <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-        <span>Fase 5 · personas</span>
-        <span className="ml-auto">v0.5</span>
+        <span>Fase 6 · pulido</span>
+        <span className="ml-auto">v0.6</span>
       </div>
     </nav>
   );
