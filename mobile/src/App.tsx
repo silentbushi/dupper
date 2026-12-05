@@ -1,20 +1,22 @@
-import { Copy, Loader2, ScanSearch, Settings, Users } from "lucide-react";
+import { Copy, Loader2, ScanSearch, Settings, Smartphone, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Connection } from "./api";
 import { Duplicates } from "./screens/Duplicates";
 import { Pair } from "./screens/Pair";
 import { People } from "./screens/People";
+import { Phone } from "./screens/Phone";
 import { Search } from "./screens/Search";
 import { SettingsScreen } from "./screens/Settings";
 import { Toast, ToastProvider } from "./ui";
 import { Viewer, ViewerProvider } from "./viewer";
 
-type Tab = "people" | "search" | "dupes" | "settings";
+type Tab = "people" | "search" | "dupes" | "phone" | "settings";
 
 const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
   { id: "people", label: "Personas", icon: Users },
   { id: "search", label: "Buscar", icon: ScanSearch },
   { id: "dupes", label: "Duplicados", icon: Copy },
+  { id: "phone", label: "Teléfono", icon: Smartphone },
   { id: "settings", label: "Ajustes", icon: Settings },
 ];
 
@@ -58,6 +60,7 @@ export default function App() {
               {tab === "people" && <People />}
               {tab === "search" && <Search />}
               {tab === "dupes" && <Duplicates />}
+              {tab === "phone" && <Phone />}
               {tab === "settings" && <SettingsScreen conn={conn} onChanged={refresh} />}
             </main>
             <nav

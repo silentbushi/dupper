@@ -48,6 +48,8 @@ export const media = {
   thumb: (path: string, ms?: number | null) => `${BASE}thumb?${q(path, ms)}`,
   /** The whole photo. */
   file: (path: string) => `${BASE}file?${q(path)}`,
+  /** A preview of one of the phone's own photos or videos (`i123`, `v45`). */
+  phone: (key: string, size = 256) => `${BASE}phone/${key}?s=${size}`,
   /** A video, streamed in pieces. */
   video: (path: string, ms?: number | null) => `${BASE}raw?${q(path)}${ms ? `#t=${(ms / 1000).toFixed(1)}` : ""}`,
 };

@@ -298,6 +298,71 @@ async fn export_file(app: AppHandle, path: String, share: bool) -> CmdResult<()>
     }
 }
 
+/// Calls the Kotlin side (MediaPlugin.kt) on a blocking thread: it may wait for
+/// the user (permission dialogs, the trash confirmation).
+async fn phone(app: AppHandle, command: &'static str, args: serde_json::Value) -> CmdResult<serde_json::Value> {
+    #[cfg(target_os = "android")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<MediaHandle>()
+                .0
+                .run_mobile_plugin::<serde_json::Value>(command, args)
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, command, args);
+        Err("Solo en el teléfono".into())
+    }
+}
+
+/// The phone's photos and videos: `{ items: [{ id, video, name, size, date, width,
+/// height, album, mime }] }`.
+#[tauri::command]
+async fn phone_media(app: AppHandle) -> CmdResult<serde_json::Value> {
+    phone(app, "listMedia", serde_json::json!({})).await
+}
+
+/// SHA-256 of each item (`{ id, video }`), "" where unreadable.
+#[tauri::command]
+async fn phone_hashes(app: AppHandle, items: serde_json::Value) -> CmdResult<serde_json::Value> {
+    phone(app, "hashFiles", serde_json::json!({ "items": items })).await
+}
+
+/// 64-bit difference hashes of photos, as hex.
+#[tauri::command]
+async fn phone_image_hashes(app: AppHandle, items: serde_json::Value) -> CmdResult<serde_json::Value> {
+    phone(app, "imageHashes", serde_json::json!({ "items": items })).await
+}
+
+/// Moves items to Android's trash after the system's confirmation: `{ done }`.
+#[tauri::command]
+async fn phone_trash(app: AppHandle, items: serde_json::Value) -> CmdResult<serde_json::Value> {
+    phone(app, "trash", serde_json::json!({ "items": items })).await
+}
+
+#[tauri::command]
+async fn phone_open(app: AppHandle, id: i64, video: bool) -> CmdResult<serde_json::Value> {
+    phone(app, "open", serde_json::json!({ "id": id, "video": video })).await
+}
+
+/// A preview of one of the phone's photos or videos (`phone/i123`, `phone/v45`).
+#[cfg(target_os = "android")]
+fn phone_thumb(app: &AppHandle, item: &str, size: u32) -> Result<Vec<u8>, String> {
+    let video = item.starts_with('v');
+    let id: i64 = item[1..].parse().map_err(|_| "id inválido".to_string())?;
+    let out = app
+        .state::<MediaHandle>()
+        .0
+        .run_mobile_plugin::<serde_json::Value>("thumbnail", serde_json::json!({ "id": id, "video": video, "size": size }))
+        .map_err(|e| e.to_string())?;
+    let path = out["path"].as_str().ok_or("sin vista previa")?;
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
 /// The Kotlin side (MediaPlugin.kt): gallery and share sheet.
 #[cfg(target_os = "android")]
 struct MediaHandle(tauri::plugin::PluginHandle<tauri::Wry>);
@@ -337,6 +402,22 @@ fn media(app: &AppHandle, uri: &tauri::http::Uri, range: Option<&str>) -> Result
             (format!("/api/raw?{query}"), Some(format!("bytes={start}-{end}")))
         }
         p if p.starts_with("face/") => (format!("/api/faces/{}/thumb", &p[5..]), None),
+        #[cfg(target_os = "android")]
+        p if p.starts_with("phone/") => {
+            let size = query
+                .split('&')
+                .find_map(|kv| kv.strip_prefix("s="))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(256u32)
+                .clamp(64, 2048);
+            let body = phone_thumb(app, &p[6..], size)?;
+            return Response::builder()
+                .header(header::CONTENT_TYPE, "image/jpeg")
+                .header(header::CACHE_CONTROL, "private, max-age=86400")
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .body(body)
+                .map_err(|e| e.to_string());
+        }
         _ => return Err("ruta desconocida".into()),
     };
     let fetch = |r: &Remote| r.get_bytes(&target, range.as_deref());
@@ -433,6 +514,11 @@ pub fn run() {
             undo,
             purge,
             export_file,
+            phone_media,
+            phone_hashes,
+            phone_image_hashes,
+            phone_trash,
+            phone_open,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dupper");
