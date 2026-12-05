@@ -17,7 +17,7 @@ export function History() {
   const filesMoved = useStore((s) => s.filesMoved);
   const [ops, setOps] = useState<Operation[] | null>(null);
   const [purging, setPurging] = useState<Operation | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     void api.listOperations().then(setOps, (e) => showToast({ kind: "error", text: String(e) }));
@@ -36,16 +36,16 @@ export function History() {
   };
 
   const run = async (op: Operation, action: "undo" | "purge") => {
-    setBusy(op.id);
+    setBusy(`${op.source}-${op.id}`);
     try {
       if (action === "undo" && op.kind === "rename") {
-        const out = await api.undoOperation(op.id);
+        const out = await api.undoOperation(op.id, op.source);
         report("recuperaron su nombre anterior", out);
         filesMoved();
       } else if (action === "undo") {
-        report("restaurados", await api.undoOperation(op.id), " Vuelve a escanear para verlos en Duplicados.");
+        report("restaurados", await api.undoOperation(op.id, op.source), " Vuelve a escanear para verlos en Duplicados.");
       } else {
-        report("eliminados definitivamente", await api.purgeOperation(op.id));
+        report("eliminados definitivamente", await api.purgeOperation(op.id, op.source));
       }
     } catch (e) {
       showToast({ kind: "error", text: String(e) });
@@ -73,7 +73,7 @@ export function History() {
             const chip = STATE_CHIP[op.state];
             const rename = op.kind === "rename";
             return (
-              <li key={op.id} className={`flex flex-wrap items-center gap-4 p-4 ${i > 0 ? "border-t border-line" : ""}`}>
+              <li key={`${op.source}-${op.id}`} className={`flex flex-wrap items-center gap-4 p-4 ${i > 0 ? "border-t border-line" : ""}`}>
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-md ${
                     rename ? "bg-accent-soft text-accent" : "bg-danger-bg text-danger"
@@ -86,6 +86,7 @@ export function History() {
                     {rename ? "Renombrado de " : "Cuarentena de "}
                     {formatCount(op.files)} archivos{rename ? "" : ` · ${formatBytes(op.bytes)}`}
                     <span className={`chip ml-2 ${chip.cls}`}>{chip.text}</span>
+                    {op.source === "nas" && <span className="chip ml-1.5 bg-accent-soft text-accent">NAS</span>}
                   </span>
                   <span className="truncate text-xs text-dim">
                     {formatUnix(op.created_at)} · <span className="font-mono">{op.root}</span>
@@ -94,7 +95,7 @@ export function History() {
                 {(op.state === "quarantined" || op.state === "applied") && (
                   <div className="flex gap-2">
                     <button className="btn h-8 text-xs" disabled={busy !== null} onClick={() => void run(op, "undo")}>
-                      <Undo2 size={14} /> {busy === op.id ? "Deshaciendo…" : "Deshacer"}
+                      <Undo2 size={14} /> {busy === `${op.source}-${op.id}` ? "Deshaciendo…" : "Deshacer"}
                     </button>
                     {op.state === "quarantined" && (
                       <button

@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use dupper_core::{Error, MediaKind, ProgressEvent, ScanOptions, Stage, scan, storage};
-use dupper_faces::{ClusterParams, FaceStore};
+use dupper_faces::{ClusterParams, FaceSink, FaceStore};
+use dupper_remote::RemoteFaces;
+use dupper_remote::api::Finish;
 use dupper_ml::{FaceEngine, analyze_faces, analyze_video_faces, models};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -54,6 +56,8 @@ pub struct FacesSummary {
     pub errors: usize,
     pub first_error: Option<String>,
     pub clusters: usize,
+    /// Results went to the NAS, which regroups them in the background.
+    pub on_nas: bool,
     pub elapsed_ms: u64,
 }
 
@@ -139,9 +143,22 @@ fn run(
         .num_threads(storage::default_io_threads(&root))
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))?;
-    let path = FaceStore::default_path()
-        .ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
-    let mut store = FaceStore::open(&path)?;
+    // The library on this PC, or on the NAS (results go there and it regroups).
+    let remote = state.remote().map_err(Error::Invalid)?;
+    let mut local_store = match &remote {
+        Some(_) => None,
+        None => {
+            let path = FaceStore::default_path()
+                .ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+            Some(FaceStore::open(&path)?)
+        }
+    };
+    let mut remote_sink = remote.as_ref().map(RemoteFaces);
+    let store: &mut dyn FaceSink = match (&mut remote_sink, &mut local_store) {
+        (Some(r), _) => r,
+        (None, Some(l)) => l,
+        (None, None) => unreachable!("one of them is set"),
+    };
     let done = AtomicU64::new(0);
     let total = AtomicU64::new(0);
     let step = |stage: Stage| match stage {
@@ -163,7 +180,7 @@ fn run(
         &files,
         state.ffmpeg.as_ref(),
         engine,
-        &mut store,
+        &mut *store,
         &pool,
         &cancel,
         &progress,
@@ -179,7 +196,7 @@ fn run(
                 &files,
                 ff,
                 engine,
-                &mut store,
+                &mut *store,
                 &video_pool,
                 &cancel,
                 &progress,
@@ -190,10 +207,26 @@ fn run(
 
     // Without FFmpeg the videos weren't analysed, but what was learnt from them
     // before stays as long as they exist.
-    let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-    store.prune(&root, &present)?;
     emitter.emit(Step::Grouping, 0, 0, true);
-    let clusters = store.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME)?;
+    let clusters = match &remote {
+        Some(r) => {
+            // The NAS forgets what's gone and regroups in the background.
+            r.finish(&Finish {
+                root: root.clone(),
+                present: files.iter().map(|f| f.path.clone()).collect(),
+                faces: true,
+                search: false,
+            })
+            .map_err(|e| Error::Invalid(e.to_string()))?;
+            None
+        }
+        None => {
+            let local = local_store.as_mut().expect("opened above");
+            let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+            local.prune(&root, &present)?;
+            Some(local.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME)?)
+        }
+    };
 
     let errors: Vec<_> = analysis
         .errors
@@ -221,7 +254,8 @@ fn run(
                 .unwrap_or_default();
             format!("{path}: {}", e.message)
         }),
-        clusters: clusters.clusters,
+        clusters: clusters.as_ref().map_or(0, |c| c.clusters),
+        on_nas: remote.is_some(),
         elapsed_ms: started.elapsed().as_millis() as u64,
     })
 }

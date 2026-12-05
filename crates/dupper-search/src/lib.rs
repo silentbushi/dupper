@@ -11,12 +11,37 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 /// A vector of a photo, or of one frame of a video.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewItem {
     /// For a video frame: when it shows, in milliseconds.
     pub video_ms: Option<u64>,
     /// L2-normalised.
     pub embedding: Vec<f32>,
+}
+
+/// The vectors of one file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileItems {
+    pub file: FileEntry,
+    pub items: Vec<NewItem>,
+}
+
+/// Where indexing stores its vectors: the local index, or (through
+/// `dupper-remote`) the library server on the NAS.
+pub trait SearchSink {
+    /// For each file, whether it still needs indexing with algorithm `version`.
+    fn stale(&mut self, files: &[FileEntry], version: i64) -> Result<Vec<bool>>;
+    fn put(&mut self, version: i64, items: Vec<FileItems>) -> Result<()>;
+}
+
+impl SearchSink for SearchStore {
+    fn stale(&mut self, files: &[FileEntry], version: i64) -> Result<Vec<bool>> {
+        SearchStore::stale(self, files, version)
+    }
+
+    fn put(&mut self, version: i64, items: Vec<FileItems>) -> Result<()> {
+        SearchStore::put(self, version, items.iter().map(|f| (&f.file, f.items.as_slice())))
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,7 +183,7 @@ impl SearchStore {
             for row in rows {
                 let (id, path) = row?;
                 let path = PathBuf::from(path);
-                if path.starts_with(root) && !present.contains(&path) {
+                if dupper_core::path_under(&path, root) && !present.contains(&path) {
                     gone.push(id);
                 }
             }

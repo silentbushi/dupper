@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
 
 use dupper_core::{Error, FileEntry, MediaKind, ProgressEvent, ScanError, Stage};
-use dupper_faces::{FaceKind, FaceStore, NewFace};
+use dupper_faces::{FaceKind, FaceSink, FileFaces, NewFace};
 use dupper_media::Ffmpeg;
 use dupper_media::image::decode_fit;
 use image::RgbImage;
@@ -96,7 +96,7 @@ struct Batcher<'a> {
 }
 
 impl Batcher<'_> {
-    fn push(&mut self, engine: &mut FaceEngine, store: &mut FaceStore, item: Waiting, crops: Vec<RgbImage>, kind: FaceKind) -> Result<(), Error> {
+    fn push(&mut self, engine: &mut FaceEngine, store: &mut dyn FaceSink, item: Waiting, crops: Vec<RgbImage>, kind: FaceKind) -> Result<(), Error> {
         match kind {
             FaceKind::Human => self.human.extend(crops),
             FaceKind::Anime => self.characters.extend(crops),
@@ -144,19 +144,26 @@ impl Batcher<'_> {
         Ok(())
     }
 
-    fn save(&mut self, store: &mut FaceStore) -> Result<(), Error> {
+    fn save(&mut self, store: &mut dyn FaceSink) -> Result<(), Error> {
+        if self.done.is_empty() {
+            return Ok(());
+        }
         let files = self.files;
         store.put(
             FACES_VERSION,
             self.done
-                .iter()
-                .map(|w| (&files[w.idx], w.dims, Some(w.drawn), w.faces.as_slice())),
-        )?;
-        self.done.clear();
-        Ok(())
+                .drain(..)
+                .map(|w| FileFaces {
+                    file: files[w.idx].clone(),
+                    dims: w.dims,
+                    drawn: Some(w.drawn),
+                    faces: w.faces,
+                })
+                .collect(),
+        )
     }
 
-    fn finish(&mut self, engine: &mut FaceEngine, store: &mut FaceStore) -> Result<(), Error> {
+    fn finish(&mut self, engine: &mut FaceEngine, store: &mut dyn FaceSink) -> Result<(), Error> {
         self.embed(engine)?;
         self.save(store)
     }
@@ -277,7 +284,7 @@ pub fn analyze_faces(
     files: &[FileEntry],
     ff: Option<&Ffmpeg>,
     engine: &mut FaceEngine,
-    store: &mut FaceStore,
+    store: &mut dyn FaceSink,
     pool: &rayon::ThreadPool,
     cancel: &AtomicBool,
     progress: &(dyn Fn(ProgressEvent) + Sync),
@@ -285,7 +292,8 @@ pub fn analyze_faces(
     let images: Vec<usize> = (0..files.len())
         .filter(|&i| files[i].kind == MediaKind::Image)
         .collect();
-    let stale = store.stale(images.iter().map(|&i| &files[i]), FACES_VERSION)?;
+    let entries: Vec<FileEntry> = images.iter().map(|&i| files[i].clone()).collect();
+    let stale = store.stale(&entries, FACES_VERSION)?;
     let todo: Vec<usize> = images
         .iter()
         .zip(&stale)

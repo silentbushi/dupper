@@ -57,6 +57,7 @@ pub fn run(args: NasArgs) -> Result<()> {
                 token: pair.token,
                 cert_pem: hello.cert_pem,
                 fingerprint: hello.fingerprint.clone(),
+                active: true,
             };
             saved.save(&saved_path()?)?;
             let status = remote.status()?;

@@ -11,5 +11,5 @@ pub mod api;
 mod client;
 mod saved;
 
-pub use client::{Remote, RemoteError, fingerprint, hello};
+pub use client::{Remote, RemoteError, RemoteFaces, RemoteSearch, fingerprint, hello};
 pub use saved::SavedServer;

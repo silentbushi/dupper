@@ -2,8 +2,9 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dupper_faces::{FacePage, GroupKey, MediaFilter, PersonGroup};
-use dupper_search::{Hit, Media};
+use dupper_core::{FileEntry, OpOutcome, Operation};
+use dupper_faces::{FacePage, FaceSink, FileFaces, GroupKey, MediaFilter, PersonGroup};
+use dupper_search::{FileItems, Hit, Media, SearchSink};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
@@ -262,5 +263,105 @@ impl Remote {
             .send(ureq::SendBody::from_reader(file))
             .map_err(unreachable)?;
         answer(resp)
+    }
+
+    pub fn finish(&self, finish: &Finish) -> Result<()> {
+        self.post("/api/ingest/finish", finish)
+    }
+
+    /// Stores the desktop's last scan on the server (for the phone).
+    pub fn upload_session(&self, session: &ScanSession) -> Result<()> {
+        let resp = self
+            .slow
+            .post(format!("{}/api/session", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send_json(session)
+            .map_err(unreachable)?;
+        answer(resp)
+    }
+
+    pub fn session(&self) -> Result<Option<ScanSession>> {
+        self.get("/api/session")
+    }
+
+    /// Moves files of the last scan to quarantine on the server (inside the NAS).
+    pub fn quarantine(&self, paths: &[std::path::PathBuf]) -> Result<OpOutcome> {
+        let resp = self
+            .slow
+            .post(format!("{}/api/quarantine", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send_json(QuarantineRequest { paths: paths.to_vec() })
+            .map_err(unreachable)?;
+        answer(resp)
+    }
+
+    /// Follows files the desktop renamed, so their faces and vectors stay.
+    pub fn rename_paths(&self, moved: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<()> {
+        self.post("/api/rename-paths", &RenamedPaths { moved: moved.to_vec() })
+    }
+
+    pub fn operations(&self) -> Result<Vec<Operation>> {
+        self.get("/api/operations")
+    }
+
+    pub fn undo(&self, id: i64) -> Result<OpOutcome> {
+        self.post("/api/operations/undo", &OperationId { id })
+    }
+
+    pub fn purge(&self, id: i64) -> Result<OpOutcome> {
+        self.post("/api/operations/purge", &OperationId { id })
+    }
+}
+
+fn sink_error(e: RemoteError) -> dupper_core::Error {
+    dupper_core::Error::Invalid(e.to_string())
+}
+
+/// Uploads per request: a photo's faces with thumbnails are a few tens of KB.
+const UPLOAD_BATCH: usize = 32;
+
+/// Face analyses go to the server.
+pub struct RemoteFaces<'a>(pub &'a Remote);
+
+impl FaceSink for RemoteFaces<'_> {
+    fn stale(&mut self, files: &[FileEntry], version: i64) -> dupper_core::Result<Vec<bool>> {
+        self.0
+            .post("/api/ingest/faces/stale", &StaleQuery { version, files: files.to_vec() })
+            .map_err(sink_error)
+    }
+
+    fn put(&mut self, version: i64, items: Vec<FileFaces>) -> dupper_core::Result<()> {
+        let mut items = items;
+        while !items.is_empty() {
+            let rest = items.split_off(items.len().min(UPLOAD_BATCH));
+            let batch = std::mem::replace(&mut items, rest);
+            self.0
+                .post::<_, ()>("/api/ingest/faces", &FacesUpload { version, items: batch })
+                .map_err(sink_error)?;
+        }
+        Ok(())
+    }
+}
+
+/// Search vectors go to the server.
+pub struct RemoteSearch<'a>(pub &'a Remote);
+
+impl SearchSink for RemoteSearch<'_> {
+    fn stale(&mut self, files: &[FileEntry], version: i64) -> dupper_core::Result<Vec<bool>> {
+        self.0
+            .post("/api/ingest/search/stale", &StaleQuery { version, files: files.to_vec() })
+            .map_err(sink_error)
+    }
+
+    fn put(&mut self, version: i64, items: Vec<FileItems>) -> dupper_core::Result<()> {
+        let mut items = items;
+        while !items.is_empty() {
+            let rest = items.split_off(items.len().min(UPLOAD_BATCH * 4));
+            let batch = std::mem::replace(&mut items, rest);
+            self.0
+                .post::<_, ()>("/api/ingest/search", &SearchUpload { version, items: batch })
+                .map_err(sink_error)?;
+        }
+        Ok(())
     }
 }

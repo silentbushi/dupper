@@ -18,6 +18,8 @@ dupper-dedup = { path = "../../crates/dupper-dedup" }
 dupper-faces = { path = "../../crates/dupper-faces" }
 dupper-ml = { path = "../../crates/dupper-ml" }
 dupper-search = { path = "../../crates/dupper-search" }
+dupper-remote = { path = "../../crates/dupper-remote" }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 dupper-media = { path = "../../crates/dupper-media" }
 dupper-rename = { path = "../../crates/dupper-rename" }
 rayon = "1.12.0"

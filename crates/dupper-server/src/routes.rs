@@ -16,15 +16,15 @@ use dupper_search::{Hit, SearchStore};
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 
-use crate::{Shared, TextState, VERSION, files};
+use crate::{Shared, TextState, VERSION, dupes, files, ingest};
 
-pub struct ApiError(StatusCode, String);
+pub struct ApiError(pub StatusCode, pub String);
 
 impl ApiError {
-    fn bad(msg: impl Into<String>) -> Self {
+    pub fn bad(msg: impl Into<String>) -> Self {
         Self(StatusCode::BAD_REQUEST, msg.into())
     }
-    fn internal(msg: impl std::fmt::Display) -> Self {
+    pub fn internal(msg: impl std::fmt::Display) -> Self {
         Self(StatusCode::INTERNAL_SERVER_ERROR, msg.to_string())
     }
 }
@@ -44,10 +44,10 @@ impl IntoResponse for ApiError {
     }
 }
 
-type ApiResult<T> = Result<T, ApiError>;
+pub type ApiResult<T> = Result<T, ApiError>;
 
 /// Runs database work off the async threads.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
+pub async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
     tokio::task::spawn_blocking(f).await.map_err(ApiError::internal)?
 }
 
@@ -71,6 +71,19 @@ pub fn router(server: Shared) -> Router {
         .route("/api/thumb", get(thumb))
         .route("/api/raw", get(raw))
         .route("/api/import/{db}", post(import).layer(DefaultBodyLimit::disable()))
+        .route("/api/ingest/faces/stale", post(ingest::faces_stale))
+        .route("/api/ingest/faces", post(ingest::faces_put))
+        .route("/api/ingest/search/stale", post(ingest::search_stale))
+        .route("/api/ingest/search", post(ingest::search_put))
+        .route("/api/ingest/finish", post(ingest::finish))
+        .route("/api/rename-paths", post(ingest::rename_paths))
+        .route("/api/session", get(dupes::get_session).post(dupes::put_session))
+        .route("/api/quarantine", post(dupes::quarantine))
+        .route("/api/operations", get(dupes::operations))
+        .route("/api/operations/undo", post(dupes::undo))
+        .route("/api/operations/purge", post(dupes::purge))
+        // Uploads of analyses and scans are larger than the 2 MB default.
+        .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
         .route_layer(middleware::from_fn_with_state(server.clone(), require_token));
     Router::new()
         .route("/api/hello", get(hello))

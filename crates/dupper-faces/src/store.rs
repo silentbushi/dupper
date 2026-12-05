@@ -56,7 +56,7 @@ impl FaceKind {
 }
 
 /// A face found by the detector, ready to store.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewFace {
     pub kind: FaceKind,
     /// `[x1, y1, x2, y2]` as fractions of the image's width and height.
@@ -69,6 +69,7 @@ pub struct NewFace {
     /// L2-normalised, [`FaceKind::dim`] floats.
     pub embedding: Vec<f32>,
     /// Small JPEG of the face for the UI.
+    #[serde(with = "crate::sink::base64")]
     pub thumb: Vec<u8>,
     /// For a face found in a video: when it shows best, in milliseconds.
     pub video_ms: Option<u64>,
@@ -335,7 +336,7 @@ impl FaceStore {
             for row in rows {
                 let (id, path) = row?;
                 let path = PathBuf::from(path);
-                if path.starts_with(root) && !present.contains(&path) {
+                if dupper_core::path_under(&path, root) && !present.contains(&path) {
                     gone.push(id);
                 }
             }

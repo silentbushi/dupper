@@ -92,7 +92,7 @@ export default function App() {
         const noFfmpeg = !sum.videos_searched && sum.videos > 0 ? " Los videos se omitieron porque falta FFmpeg." : "";
         s().showToast({
           kind: sum.errors > 0 ? "warn" : "ok",
-          text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos${videos}; ${formatCount(sum.clusters)} grupos.${noFfmpeg}${errors}`,
+          text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos${videos}; ${sum.on_nas ? "el NAS los está agrupando (unos minutos)" : `${formatCount(sum.clusters)} grupos`}.${noFfmpeg}${errors}`,
         });
       }),
       listen<SearchProgress>("search-progress", (e) => s().updateSearchJob({ progress: e.payload })),

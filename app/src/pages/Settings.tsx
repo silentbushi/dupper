@@ -2,6 +2,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FolderOpen, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Modal } from "../components/Modal";
+import { NasSettings } from "./NasSettings";
 import { PreferredFolders, RulesList, Switch } from "../components/RulesEditor";
 import { api, type StorageInfo, type StorageKind } from "../lib/api";
 import { formatBytes, formatCount } from "../lib/format";
@@ -246,6 +247,8 @@ export function Settings() {
           />
         </Row>
       </Section>
+
+      <NasSettings Section={Section} Row={Row} />
 
       <Section
         title="Almacenamiento"

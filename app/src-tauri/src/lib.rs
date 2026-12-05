@@ -1,5 +1,6 @@
 mod commands;
 mod faces_job;
+mod nas;
 mod rename_job;
 mod scan_job;
 mod search_job;
@@ -16,6 +17,7 @@ use dupper_core::{HashCache, Journal};
 use dupper_faces::FaceStore;
 use dupper_media::Ffmpeg;
 use dupper_ml::{FaceEngine, ImageEncoder, TextEncoder};
+use dupper_remote::{Remote, SavedServer};
 use dupper_search::SearchStore;
 use tauri::Manager;
 use tauri::http::{Response, header};
@@ -63,6 +65,15 @@ pub struct AppState {
     /// The UI's connection to the index (keeps the vectors in memory); indexing
     /// opens its own and drops this one when done.
     search_db: Mutex<Option<SearchStore>>,
+    /// The library server on the NAS, when paired.
+    nas: Mutex<NasLink>,
+}
+
+/// The paired library server and, once reached, a client for it.
+#[derive(Default)]
+pub struct NasLink {
+    pub saved: Option<SavedServer>,
+    pub remote: Option<Remote>,
 }
 
 impl AppState {
@@ -77,6 +88,21 @@ impl AppState {
             *guard = Some(FaceStore::open(&path).map_err(|e| e.to_string())?);
         }
         f(guard.as_mut().expect("opened above")).map_err(|e| e.to_string())
+    }
+
+    /// The library server when the library lives there (connecting on first use);
+    /// `None` when the library is on this PC.
+    pub fn remote(&self) -> Result<Option<Remote>, String> {
+        let mut nas = self.nas.lock().unwrap();
+        let Some(saved) = nas.saved.as_ref().filter(|s| s.active) else {
+            return Ok(None);
+        };
+        if let Some(r) = &nas.remote {
+            return Ok(Some(r.clone()));
+        }
+        let remote = saved.connect().map_err(|e| e.to_string())?;
+        nas.remote = Some(remote.clone());
+        Ok(Some(remote))
     }
 
     /// Runs `f` on the search index, opening it on first use.
@@ -129,6 +155,10 @@ pub fn run() {
                 search_provider: Mutex::new(None),
                 search_summary: Mutex::new(None),
                 search_db: Mutex::new(None),
+                nas: Mutex::new(NasLink {
+                    saved: SavedServer::default_path().and_then(|p| SavedServer::load(&p)),
+                    remote: None,
+                }),
             });
             Ok(())
         })
@@ -139,9 +169,10 @@ pub fn run() {
             let id = request.uri().path().trim_start_matches('/').parse::<i64>();
             tauri::async_runtime::spawn_blocking(move || {
                 let state = app.state::<AppState>();
-                let thumb = id
-                    .ok()
-                    .and_then(|id| state.with_faces(|s| s.thumb(id)).ok().flatten());
+                let thumb = id.ok().and_then(|id| match state.remote() {
+                    Ok(Some(r)) => r.face_thumb(id).ok(),
+                    _ => state.with_faces(|s| s.thumb(id)).ok().flatten(),
+                });
                 let response = match thumb {
                     Some(jpeg) => Response::builder()
                         .header(header::CONTENT_TYPE, "image/jpeg")
@@ -189,6 +220,13 @@ pub fn run() {
             commands::search_cancel,
             commands::search_text,
             commands::search_similar,
+            nas::nas_status,
+            nas::nas_pair,
+            nas::nas_set_active,
+            nas::nas_unpair,
+            nas::nas_upload_library,
+            nas::nas_devices,
+            nas::nas_revoke,
             settings::storage_info,
             settings::clear_storage,
             settings::quarantine_expired,
@@ -210,6 +248,9 @@ pub fn follow_moves(state: &AppState, moved: &[(PathBuf, PathBuf)]) {
     }
     let _ = state.with_faces(|s| s.rename_paths(moved));
     let _ = state.with_search(|s| s.rename_paths(moved));
+    if let Ok(Some(remote)) = state.remote() {
+        let _ = remote.rename_paths(moved);
+    }
     let map: HashMap<&Path, &Path> = moved
         .iter()
         .map(|(from, to)| (from.as_path(), to.as_path()))

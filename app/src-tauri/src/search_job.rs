@@ -10,7 +10,9 @@ use std::time::Instant;
 
 use dupper_core::{Error, MediaKind, ProgressEvent, ScanOptions, scan, storage};
 use dupper_ml::{ImageEncoder, index_for_search, models};
-use dupper_search::SearchStore;
+use dupper_remote::RemoteSearch;
+use dupper_remote::api::Finish;
+use dupper_search::{SearchSink, SearchStore};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -124,8 +126,21 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
         .start_handler(|_| storage::background_thread())
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))?;
-    let path = SearchStore::default_path().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
-    let mut store = SearchStore::open(&path)?;
+    // The index on this PC, or on the NAS.
+    let remote = state.remote().map_err(Error::Invalid)?;
+    let mut local_store = match &remote {
+        Some(_) => None,
+        None => {
+            let path = SearchStore::default_path().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+            Some(SearchStore::open(&path)?)
+        }
+    };
+    let mut remote_sink = remote.as_ref().map(RemoteSearch);
+    let store: &mut dyn SearchSink = match (&mut remote_sink, &mut local_store) {
+        (Some(r), _) => r,
+        (None, Some(l)) => l,
+        (None, None) => unreachable!("one of them is set"),
+    };
     let done = AtomicU64::new(0);
     let total = AtomicU64::new(0);
     let progress = |event: ProgressEvent| match event {
@@ -142,14 +157,27 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
         &files,
         state.ffmpeg.as_ref(),
         encoder,
-        &mut store,
+        &mut *store,
         &pool,
         &cancel,
         &progress,
     )?;
     // Without FFmpeg videos weren't indexed now, but earlier vectors stay while they exist.
-    let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-    store.prune(&root, &present)?;
+    match (&remote, local_store.as_mut()) {
+        (Some(r), _) => r
+            .finish(&Finish {
+                root: root.clone(),
+                present: files.iter().map(|f| f.path.clone()).collect(),
+                faces: false,
+                search: true,
+            })
+            .map_err(|e| Error::Invalid(e.to_string()))?,
+        (None, Some(local)) => {
+            let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+            local.prune(&root, &present)?;
+        }
+        (None, None) => {}
+    }
 
     Ok(SearchSummary {
         root,

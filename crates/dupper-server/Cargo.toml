@@ -8,6 +8,7 @@ edition.workspace = true
 axum = "0.8"
 axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
 dupper-core = { path = "../dupper-core" }
+dupper-dedup = { path = "../dupper-dedup" }
 dupper-faces = { path = "../dupper-faces" }
 dupper-media = { path = "../dupper-media" }
 dupper-ml = { path = "../dupper-ml" }
@@ -22,3 +23,6 @@ serde_json = "1.0.154"
 sha2 = "0.11.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal"] }
 tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

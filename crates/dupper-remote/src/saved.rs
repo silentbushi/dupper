@@ -14,6 +14,13 @@ pub struct SavedServer {
     pub token: String,
     pub cert_pem: String,
     pub fingerprint: String,
+    /// The desktop uses the server's library (rather than its own).
+    #[serde(default = "yes")]
+    pub active: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl SavedServer {

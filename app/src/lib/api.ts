@@ -108,8 +108,12 @@ export interface OpOutcome {
 export type OpKind = "quarantine" | "rename";
 export type OpState = "quarantined" | "applied" | "restored" | "purged";
 
+/** Where an operation's history lives: this PC, or the library server on the NAS. */
+export type OpSource = "pc" | "nas";
+
 export interface Operation {
   id: number;
+  source: OpSource;
   kind: OpKind;
   root: string;
   created_at: number;
@@ -272,6 +276,8 @@ export interface FacesSummary {
   errors: number;
   first_error: string | null;
   clusters: number;
+  /** Results went to the NAS, which regroups them in the background. */
+  on_nas: boolean;
   elapsed_ms: number;
 }
 
@@ -331,6 +337,34 @@ export interface SearchProgress {
   total: number;
 }
 
+// Library on the NAS (src-tauri/src/nas.rs, crates/dupper-server).
+
+export interface NasServerStatus {
+  version: string;
+  faces: LibraryStats;
+  search: { photos: number; videos: number };
+  text_search: "loading" | "ready" | "unavailable";
+  task: string | null;
+}
+
+export interface NasStatus {
+  paired: boolean;
+  urls: string[];
+  fingerprint: string | null;
+  /** The library lives on the NAS. */
+  active: boolean;
+  connected: boolean;
+  error: string | null;
+  server: NasServerStatus | null;
+}
+
+export interface NasDevice {
+  id: string;
+  name: string;
+  paired_at: number;
+  last_seen: number;
+}
+
 // Settings (src-tauri/src/settings.rs).
 
 /** What Dupper keeps in its data folder. */
@@ -369,8 +403,15 @@ export const api = {
   thumbnail: (path: string, ms?: number) => invoke<string>("thumbnail", { path, ms }),
   quarantine: (paths: string[]) => invoke<OpOutcome>("quarantine", { paths }),
   listOperations: () => invoke<Operation[]>("list_operations"),
-  undoOperation: (id: number) => invoke<OpOutcome>("undo_operation", { id }),
-  purgeOperation: (id: number) => invoke<OpOutcome>("purge_operation", { id }),
+  undoOperation: (id: number, source: OpSource) => invoke<OpOutcome>("undo_operation", { id, source }),
+  purgeOperation: (id: number, source: OpSource) => invoke<OpOutcome>("purge_operation", { id, source }),
+  nasStatus: () => invoke<NasStatus>("nas_status"),
+  nasPair: (urls: string[], code: string) => invoke<NasStatus>("nas_pair", { urls, code }),
+  nasSetActive: (active: boolean) => invoke<NasStatus>("nas_set_active", { active }),
+  nasUnpair: () => invoke<void>("nas_unpair"),
+  nasUploadLibrary: () => invoke<{ faces_bytes: number; search_bytes: number }>("nas_upload_library"),
+  nasDevices: () => invoke<NasDevice[]>("nas_devices"),
+  nasRevoke: (id: string) => invoke<void>("nas_revoke", { id }),
   renamePrepare: (root: string, images: boolean, videos: boolean) =>
     invoke<void>("rename_prepare", { root, images, videos }),
   renameCancel: () => invoke<void>("rename_cancel"),

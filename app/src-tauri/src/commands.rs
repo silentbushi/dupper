@@ -150,12 +150,26 @@ pub fn quarantine(state: State<'_, AppState>, paths: Vec<PathBuf>) -> CmdResult<
     let mut guard = state.session.lock().unwrap();
     let session = guard.as_mut().ok_or("No hay resultados de escaneo")?;
     let files = dupper_dedup::files_to_delete(&session.groups, &paths)?;
-    let outcome = state
-        .journal
-        .lock()
-        .unwrap()
-        .quarantine(&session.root, &files)
-        .map_err(|e| e.to_string())?;
+    // With the library on the NAS, files move inside it (no copying over the
+    // network) and the history lives there; if the NAS doesn't have this scan,
+    // they move from here as before.
+    let on_nas = match state.remote() {
+        Ok(Some(r)) => match r.quarantine(&paths) {
+            Ok(outcome) => Some(outcome),
+            Err(dupper_remote::RemoteError::Server { status: 409, .. }) => None,
+            Err(e) => return Err(e.to_string()),
+        },
+        _ => None,
+    };
+    let outcome = match on_nas {
+        Some(outcome) => outcome,
+        None => state
+            .journal
+            .lock()
+            .unwrap()
+            .quarantine(&session.root, &files)
+            .map_err(|e| e.to_string())?,
+    };
 
     let failed: HashSet<&Path> = outcome
         .failed
@@ -185,22 +199,57 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// Where an operation's history lives.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum OpSource {
+    #[default]
+    Pc,
+    Nas,
+}
+
+#[derive(Serialize)]
+pub struct OperationView {
+    #[serde(flatten)]
+    op: Operation,
+    source: OpSource,
+}
+
+/// This PC's operations and, with the library on the NAS, the NAS's quarantines,
+/// newest first.
 #[tauri::command]
-pub async fn list_operations(app: AppHandle) -> CmdResult<Vec<Operation>> {
+pub async fn list_operations(app: AppHandle) -> CmdResult<Vec<OperationView>> {
     blocking(app, |state| {
-        state
+        let mut ops: Vec<OperationView> = state
             .journal
             .lock()
             .unwrap()
             .list(100)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|op| OperationView { op, source: OpSource::Pc })
+            .collect();
+        if let Ok(Some(r)) = state.remote()
+            && let Ok(remote_ops) = r.operations()
+        {
+            ops.extend(remote_ops.into_iter().map(|op| OperationView { op, source: OpSource::Nas }));
+        }
+        ops.sort_by_key(|o| std::cmp::Reverse(o.op.created_at));
+        Ok(ops)
     })
     .await
 }
 
+fn nas(state: &AppState) -> CmdResult<dupper_remote::Remote> {
+    state.remote()?.ok_or_else(|| "Este PC no está usando la biblioteca del NAS".to_string())
+}
+
 #[tauri::command]
-pub async fn undo_operation(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
+pub async fn undo_operation(app: AppHandle, id: i64, source: Option<OpSource>) -> CmdResult<OpOutcome> {
     blocking(app, move |state| {
+        if source == Some(OpSource::Nas) {
+            return nas(state)?.undo(id).map_err(|e| e.to_string());
+        }
         let outcome = state
             .journal
             .lock()
@@ -214,8 +263,11 @@ pub async fn undo_operation(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
 }
 
 #[tauri::command]
-pub async fn purge_operation(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
+pub async fn purge_operation(app: AppHandle, id: i64, source: Option<OpSource>) -> CmdResult<OpOutcome> {
     blocking(app, move |state| {
+        if source == Some(OpSource::Nas) {
+            return nas(state)?.purge(id).map_err(|e| e.to_string());
+        }
         state
             .journal
             .lock()
@@ -346,7 +398,10 @@ pub async fn faces_status(app: AppHandle) -> CmdResult<FacesStatus> {
                 .is_some(),
             provider: *state.faces_provider.lock().unwrap(),
             busy: state.faces_busy.load(Ordering::SeqCst),
-            library: state.with_faces(|s| s.stats())?,
+            library: match state.remote()? {
+                Some(r) => r.status().map_err(|e| e.to_string())?.faces,
+                None => state.with_faces(|s| s.stats())?,
+            },
             summary: state.faces_summary.lock().unwrap().clone(),
         })
     })
@@ -386,8 +441,9 @@ pub fn faces_cancel(state: State<'_, AppState>) {
 
 #[tauri::command]
 pub async fn people_list(app: AppHandle, include_hidden: bool) -> CmdResult<Vec<PersonGroup>> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.people(include_hidden))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.people(include_hidden).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.people(include_hidden)),
     })
     .await
 }
@@ -402,7 +458,11 @@ pub async fn person_faces(
 ) -> CmdResult<FacePage> {
     let handle = app.clone();
     blocking(app, move |state| {
-        let page = state.with_faces(|s| s.faces(key, media.unwrap_or_default(), offset, limit))?;
+        let media = media.unwrap_or_default();
+        let page = match state.remote()? {
+            Some(r) => r.faces(key, media, offset, limit).map_err(|e| e.to_string())?,
+            None => state.with_faces(|s| s.faces(key, media, offset, limit))?,
+        };
         // Photos from folders analysed in an earlier session must be viewable too.
         let dirs: HashSet<&Path> = page.faces.iter().filter_map(|f| f.path.parent()).collect();
         let scope = handle.asset_protocol_scope();
@@ -417,37 +477,45 @@ pub async fn person_faces(
 /// Names a group (or renames a person); a name already in use merges both.
 #[tauri::command]
 pub async fn person_name(app: AppHandle, key: GroupKey, name: String) -> CmdResult<i64> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.name_group(key, &name))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.name_group(key, &name).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.name_group(key, &name)),
     })
     .await
 }
 
 #[tauri::command]
 pub async fn person_merge(app: AppHandle, from: GroupKey, into: i64) -> CmdResult<()> {
-    blocking(app, move |state| state.with_faces(|s| s.merge(from, into))).await
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.merge(from, into).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.merge(from, into)),
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn person_hide(app: AppHandle, person: i64, hidden: bool) -> CmdResult<()> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.set_hidden(person, hidden))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.set_hidden(person, hidden).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.set_hidden(person, hidden)),
     })
     .await
 }
 
 #[tauri::command]
 pub async fn person_forget(app: AppHandle, person: i64) -> CmdResult<()> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.forget_person(person))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.forget_person(person).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.forget_person(person)),
     })
     .await
 }
 
 #[tauri::command]
 pub async fn faces_move(app: AppHandle, faces: Vec<i64>, person: i64) -> CmdResult<()> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.move_faces(&faces, person))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.move_faces(&faces, person).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.move_faces(&faces, person)),
     })
     .await
 }
@@ -455,8 +523,9 @@ pub async fn faces_move(app: AppHandle, faces: Vec<i64>, person: i64) -> CmdResu
 /// "Not this person": the faces leave every group.
 #[tauri::command]
 pub async fn faces_remove(app: AppHandle, faces: Vec<i64>) -> CmdResult<()> {
-    blocking(app, move |state| {
-        state.with_faces(|s| s.remove_faces(&faces))
+    blocking(app, move |state| match state.remote()? {
+        Some(r) => r.remove_faces(&faces).map_err(|e| e.to_string()),
+        None => state.with_faces(|s| s.remove_faces(&faces)),
     })
     .await
 }
@@ -484,7 +553,10 @@ pub async fn search_status(app: AppHandle) -> CmdResult<SearchStatus> {
             provider: *state.search_provider.lock().unwrap(),
             busy: state.search_busy.load(Ordering::SeqCst),
             ffmpeg: state.ffmpeg.is_some(),
-            index: state.with_search(|s| s.stats())?,
+            index: match state.remote()? {
+                Some(r) => r.status().map_err(|e| e.to_string())?.search,
+                None => state.with_search(|s| s.stats())?,
+            },
             summary: state.search_summary.lock().unwrap().clone(),
         })
     })
@@ -536,6 +608,13 @@ pub async fn search_text(
 ) -> CmdResult<Vec<Hit>> {
     let handle = app.clone();
     blocking(app, move |state| {
+        if let Some(r) = state.remote()? {
+            let hits = r
+                .search_text(&query, media.unwrap_or_default(), skip, limit)
+                .map_err(|e| e.to_string())?;
+            allow_hits(&handle, &hits);
+            return Ok(hits);
+        }
         let vector = {
             let mut encoder = state.search_text.lock().unwrap();
             if encoder.is_none() {
@@ -564,7 +643,11 @@ pub async fn search_similar(
 ) -> CmdResult<Vec<Hit>> {
     let handle = app.clone();
     blocking(app, move |state| {
-        let hits = state.with_search(|s| s.similar(item, media.unwrap_or_default(), skip, limit))?;
+        let media = media.unwrap_or_default();
+        let hits = match state.remote()? {
+            Some(r) => r.search_similar(item, media, skip, limit).map_err(|e| e.to_string())?,
+            None => state.with_search(|s| s.similar(item, media, skip, limit))?,
+        };
         allow_hits(&handle, &hits);
         Ok(hits)
     })

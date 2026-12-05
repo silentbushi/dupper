@@ -5,9 +5,11 @@
 //! but the results stored here can be read (and people named) on any platform.
 
 pub mod cluster;
+pub mod sink;
 pub mod store;
 
 pub use cluster::{ClusterParams, cluster};
+pub use sink::{FaceSink, FileFaces};
 pub use store::{
     ClusterStats, FaceKind, FacePage, FaceRef, FaceStore, GroupKey, LibraryStats, MediaFilter, NewFace,
     PersonGroup,

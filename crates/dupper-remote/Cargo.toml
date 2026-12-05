@@ -6,6 +6,7 @@ edition.workspace = true
 
 [dependencies]
 dupper-core = { path = "../dupper-core" }
+dupper-dedup = { path = "../dupper-dedup" }
 dupper-faces = { path = "../dupper-faces" }
 dupper-search = { path = "../dupper-search" }
 serde = { version = "1.0.229", features = ["derive"] }

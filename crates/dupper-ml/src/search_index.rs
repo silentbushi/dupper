@@ -13,7 +13,7 @@ use dupper_core::{Error, FileEntry, MediaKind, ProgressEvent, ScanError, Stage};
 use dupper_media::Ffmpeg;
 use dupper_media::image::decode_fit;
 use dupper_media::video::{color_frames, frame_times, probe};
-use dupper_search::{NewItem, SearchStore};
+use dupper_search::{FileItems, NewItem, SearchSink};
 use rayon::prelude::*;
 
 use crate::search::{IMAGE_BATCH, ImageEncoder, image_input};
@@ -71,7 +71,7 @@ pub fn index_for_search(
     files: &[FileEntry],
     ff: Option<&Ffmpeg>,
     engine: &mut ImageEncoder,
-    store: &mut SearchStore,
+    store: &mut dyn SearchSink,
     pool: &rayon::ThreadPool,
     cancel: &AtomicBool,
     progress: &(dyn Fn(ProgressEvent) + Sync),
@@ -79,7 +79,8 @@ pub fn index_for_search(
     let wanted: Vec<usize> = (0..files.len())
         .filter(|&i| files[i].kind == MediaKind::Image || ff.is_some())
         .collect();
-    let stale = store.stale(wanted.iter().map(|&i| &files[i]), SEARCH_VERSION)?;
+    let entries: Vec<FileEntry> = wanted.iter().map(|&i| files[i].clone()).collect();
+    let stale = store.stale(&entries, SEARCH_VERSION)?;
     let todo: Vec<usize> = wanted
         .iter()
         .zip(&stale)
@@ -131,13 +132,19 @@ pub fn index_for_search(
         }
         Ok(())
     };
-    let save = |store: &mut SearchStore, done: &mut Vec<(usize, Vec<NewItem>)>| {
-        let r = store.put(
+    let save = |store: &mut dyn SearchSink, done: &mut Vec<(usize, Vec<NewItem>)>| {
+        if done.is_empty() {
+            return Ok(());
+        }
+        store.put(
             SEARCH_VERSION,
-            done.iter().map(|(i, items)| (&files[*i], items.as_slice())),
-        );
-        done.clear();
-        r
+            done.drain(..)
+                .map(|(i, items)| FileItems {
+                    file: files[i].clone(),
+                    items,
+                })
+                .collect(),
+        )
     };
 
     std::thread::scope(|s| {

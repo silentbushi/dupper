@@ -3,7 +3,12 @@
 //! Paths are always as the desktop sees them (`Z:\zen\…`); the server maps them
 //! to its own disk when it needs to open a file.
 
-use dupper_faces::{GroupKey, LibraryStats, MediaFilter};
+use std::path::PathBuf;
+
+use dupper_core::FileEntry;
+use dupper_dedup::DupGroup;
+use dupper_faces::{FileFaces, GroupKey, LibraryStats, MediaFilter};
+use dupper_search::FileItems;
 use dupper_search::SearchStats;
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +160,61 @@ impl Database {
             Database::Search => "search",
         }
     }
+}
+
+/// Which of a set of files need analysing again.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StaleQuery {
+    pub version: i64,
+    pub files: Vec<FileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FacesUpload {
+    pub version: i64,
+    pub items: Vec<FileFaces>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchUpload {
+    pub version: i64,
+    pub items: Vec<FileItems>,
+}
+
+/// An analysis of `root` finished: forget what's no longer there and, for faces,
+/// regroup.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Finish {
+    pub root: PathBuf,
+    /// Every file found under `root`.
+    pub present: Vec<PathBuf>,
+    pub faces: bool,
+    pub search: bool,
+}
+
+/// The duplicate groups of the desktop's last scan, kept on the server for the phone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanSession {
+    pub root: PathBuf,
+    pub groups: Vec<DupGroup>,
+    /// Unix seconds.
+    pub finished_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuarantineRequest {
+    pub paths: Vec<PathBuf>,
+}
+
+/// Files the desktop renamed: `(from, to)`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenamedPaths {
+    pub moved: Vec<(PathBuf, PathBuf)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OperationId {
+    pub id: i64,
 }
 
 /// Query string of a file request: the photo or video at `path`, or (`ms`) the

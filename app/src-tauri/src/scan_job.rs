@@ -123,6 +123,19 @@ pub fn spawn(app: AppHandle, request: ScanRequest) {
         match run(&app, &state, request) {
             Ok(session) => {
                 let _ = app.emit("scan-finished", &session.summary);
+                // With the library on the NAS, the phone reviews this scan from there.
+                if let Ok(Some(remote)) = state.remote() {
+                    let upload = dupper_remote::api::ScanSession {
+                        root: session.root.clone(),
+                        groups: session.groups.clone(),
+                        finished_at: session.summary.finished_at,
+                    };
+                    std::thread::spawn(move || {
+                        if let Err(e) = remote.upload_session(&upload) {
+                            eprintln!("no se pudo subir el escaneo al NAS: {e}");
+                        }
+                    });
+                }
                 *state.session.lock().unwrap() = Some(session);
             }
             Err(e) => {

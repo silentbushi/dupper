@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
 
 use dupper_core::{Error, FileEntry, MediaKind, ProgressEvent, ScanError, Stage};
-use dupper_faces::{FaceStore, NewFace, similarity};
+use dupper_faces::{FaceSink, FileFaces, NewFace, similarity};
 use dupper_media::Ffmpeg;
 use dupper_media::video::{color_frames, frame_times, probe};
 use image::RgbImage;
@@ -181,7 +181,7 @@ pub fn analyze_video_faces(
     files: &[FileEntry],
     ff: &Ffmpeg,
     engine: &mut FaceEngine,
-    store: &mut FaceStore,
+    store: &mut dyn FaceSink,
     pool: &rayon::ThreadPool,
     cancel: &AtomicBool,
     progress: &(dyn Fn(ProgressEvent) + Sync),
@@ -189,7 +189,8 @@ pub fn analyze_video_faces(
     let videos: Vec<usize> = (0..files.len())
         .filter(|&i| files[i].kind == MediaKind::Video)
         .collect();
-    let stale = store.stale(videos.iter().map(|&i| &files[i]), VIDEO_FACES_VERSION)?;
+    let entries: Vec<FileEntry> = videos.iter().map(|&i| files[i].clone()).collect();
+    let stale = store.stale(&entries, VIDEO_FACES_VERSION)?;
     let todo: Vec<usize> = videos
         .iter()
         .zip(&stale)
@@ -216,14 +217,21 @@ pub fn analyze_video_faces(
     let (tx, rx) = sync_channel::<(usize, io::Result<Vec<(u64, RgbImage)>>)>(QUEUE);
     let stop = AtomicBool::new(false);
     let mut done: Vec<Finished> = Vec::new();
-    let save = |store: &mut FaceStore, done: &mut Vec<Finished>| {
-        let r = store.put(
+    let save = |store: &mut dyn FaceSink, done: &mut Vec<Finished>| {
+        if done.is_empty() {
+            return Ok(());
+        }
+        store.put(
             VIDEO_FACES_VERSION,
-            done.iter()
-                .map(|(i, dims, drawn, faces)| (&files[*i], *dims, Some(*drawn), faces.as_slice())),
-        );
-        done.clear();
-        r
+            done.drain(..)
+                .map(|(i, dims, drawn, faces)| FileFaces {
+                    file: files[i].clone(),
+                    dims,
+                    drawn: Some(drawn),
+                    faces,
+                })
+                .collect(),
+        )
     };
     let mut failure: Option<Error> = None;
     std::thread::scope(|s| {

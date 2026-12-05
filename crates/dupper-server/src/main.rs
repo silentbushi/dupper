@@ -14,19 +14,23 @@
 //!   `prefix=dir` pairs separated by `;`.
 
 mod auth;
+mod dupes;
 mod files;
+mod ingest;
 mod paths;
 mod routes;
 mod tls;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use dupper_core::Journal;
 use dupper_faces::FaceStore;
 use dupper_media::Ffmpeg;
 use dupper_ml::TextEncoder;
-use dupper_remote::api::{Hello, TextSearch, API_VERSION};
+use dupper_remote::api::{Hello, ScanSession, TextSearch, API_VERSION};
 use dupper_search::SearchStore;
 
 use crate::auth::Devices;
@@ -62,6 +66,12 @@ pub struct Server {
     pub hello: Hello,
     /// What runs in the background, for the status.
     pub task: Mutex<Option<String>>,
+    /// Quarantine history; paths as this disk sees them.
+    pub journal: Mutex<Journal>,
+    /// The desktop's last scan.
+    pub session: Mutex<Option<ScanSession>>,
+    pub regrouping: AtomicBool,
+    pub regroup_again: AtomicBool,
 }
 
 pub type Shared = Arc<Server>;
@@ -110,10 +120,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fingerprint,
         },
         task: Mutex::new(None),
+        journal: Mutex::new(Journal::open(&data.join("journal.db"))?),
+        session: Mutex::new(dupes::load_session(&data)),
+        regrouping: AtomicBool::new(false),
+        regroup_again: AtomicBool::new(false),
         data,
     });
 
-    load_text_encoder(Arc::clone(&server));
+    if std::env::var_os("DUPPER_NO_TEXT").is_some() {
+        *server.text.lock().unwrap() = TextState::Unavailable("desactivada".into());
+    } else {
+        load_text_encoder(Arc::clone(&server));
+    }
 
     rustls::crypto::ring::default_provider()
         .install_default()

@@ -39,7 +39,11 @@ impl PathMap {
     /// Where a desktop path lives on this disk; `None` if it's outside every
     /// mapped folder or tries to climb out of it.
     pub fn to_local(&self, desktop: &str) -> Option<PathBuf> {
-        let norm = normalise(desktop);
+        let mut norm = normalise(desktop);
+        // The mapped folder itself, written without its trailing separator.
+        if !norm.ends_with('/') {
+            norm.push('/');
+        }
         let lower = norm.to_lowercase();
         let (_, prefix, dir) = self.pairs.iter().find(|(_, p, _)| lower.starts_with(p.as_str()))?;
         let rest = &norm[prefix.len()..];
@@ -81,6 +85,8 @@ mod tests {
         assert_eq!(local, PathBuf::from("/media/zen/Fotos de año/a.jpg"));
         assert_eq!(map.to_local(r"z:\zen\a.jpg").unwrap(), PathBuf::from("/media/zen/a.jpg"));
         assert_eq!(map.to_desktop(&local).unwrap(), r"Z:\zen\Fotos de año\a.jpg");
+        let root = PathMap::parse(r"D:\fotos=/media").unwrap();
+        assert_eq!(root.to_local(r"D:\fotos").unwrap(), PathBuf::from("/media"));
     }
 
     #[test]

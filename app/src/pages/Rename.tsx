@@ -326,7 +326,7 @@ function Editor({
   const undo = async (op: Operation) => {
     setUndoing(true);
     try {
-      const out = await api.undoOperation(op.id);
+      const out = await api.undoOperation(op.id, op.source);
       showToast(
         out.failed.length === 0
           ? { kind: "ok", text: `${formatCount(out.done)} archivos recuperaron su nombre anterior.` }
