@@ -1327,7 +1327,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "dupper-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "dupper-dedup",
@@ -1349,7 +1349,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1371,7 +1371,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "blake3",
  "dirs",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-dedup"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "rayon",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-faces"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "rayon",
@@ -1407,7 +1407,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-media"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-ml"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "dupper-faces",
@@ -1440,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-mobile"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "dupper-faces",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-remote"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "dupper-dedup",
@@ -1468,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-rename"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "dupper-core",
@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-search"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dupper-core",
  "rayon",
@@ -1491,7 +1491,7 @@ dependencies = [
 
 [[package]]
 name = "dupper-server"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "axum-server",

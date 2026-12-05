@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Tauri loads the app's Kotlin plugin by name (MediaPlugin): keep it whole.
+-keep class com.dupper.mobile.** { *; }

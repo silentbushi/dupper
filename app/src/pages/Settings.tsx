@@ -303,7 +303,7 @@ export function Settings() {
         </div>
       </Section>
 
-      <p className="text-xs text-dim">Dupper v0.6 · todo se procesa en este PC.</p>
+      <p className="text-xs text-dim">Dupper v0.7 · todo se procesa en este PC y tu NAS.</p>
 
       {confirm && (
         <Modal

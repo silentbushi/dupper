@@ -111,6 +111,19 @@ Plugins de Tauri: escáner QR (`tauri-plugin-barcode-scanner`), plugin propio en
 - Herramientas instaladas: cmdline-tools de Android (el nuevo `android` CLI, siempre con `--no-metrics`), NDK 30, imagen x86_64 de Android 15 y el emulador `dupper`.
 **7d hecha (2026-12-05).** Acciones en el teléfono: poner o cambiar nombre, unir, ocultar, olvidar, y seleccionar caras (mantener pulsado) para «No es esta persona» o moverlas. Duplicados: grupos del último escaneo del PC, «marcar copias exactas», cuarentena dentro del NAS e historial con deshacer y vaciar. Guardar en la galería (álbum Dupper) y compartir con otra app, con un plugin propio en Kotlin (`MediaPlugin.kt`, MediaStore y menú de compartir); la app pide Android 10+. Probado en el emulador: una foto del NAS a la galería en 0.4 s. Nombrar y cuarentena no se probaron sobre la biblioteca real (los cubre el test de integración).
 **7e hecha (2026-12-05).** Pestaña «Teléfono»: fotos y videos del teléfono por mes (MediaStore, con permiso de Android), abrir en la app del sistema, y duplicados del propio teléfono: copias exactas (mismo tamaño y luego mismo SHA-256) y fotos parecidas (hash de diferencia de 64 bits, ≤ 5 bits distintos), con «marcar copias exactas» y papelera de Android (confirmación del sistema, recuperable 30 días; Android 11+). Por usar URIs `content://`, el trabajo con los archivos del teléfono va en el plugin de Kotlin y no en los crates de Rust. Probado en el emulador con imágenes sintéticas: 1 grupo exacto y 1 parecido correctos, y la copia acabó en la papelera conservando la original.
+**7f hecha (2026-12-05).** APK firmado para el teléfono (arm64, 16 MB; clave en `%LOCALAPPDATA%\Dupper\android`, fuera del repo; R8 conserva el plugin de Kotlin), versión 0.7.0 en escritorio, servidor y teléfono, e instalador del PC actualizado.
+
+### Cómo se usa
+
+1. **PC**: instalar `target\release\bundle\msi\Dupper_0.7.0_x64_es-ES.msi`. El PC ya está emparejado con el NAS y usa su biblioteca (Ajustes › Biblioteca en el NAS).
+2. **Teléfono**: instalar `Descargas\Dupper-0.7.0.apk` (permitir apps de origen desconocido). En el PC, Ajustes › Biblioteca en el NAS › Emparejar un teléfono › Pedir código; en el teléfono, escribir el código (las direcciones de casa y de Tailscale vienen puestas).
+3. **Analizar lo nuevo**: desde el PC (Personas › Buscar caras, Buscar › Preparar, Escanear); los resultados van al NAS y el teléfono los ve al momento.
+
+### Cómo se actualiza
+
+- Servidor: `$env:DUPPER_PORTAINER_TOKEN = '…'; scripts/deploy-nas.ps1` (compila la imagen, la sube por Portainer y recrea el contenedor `dupper` conservando sus datos).
+- Teléfono: `cd mobile; npx tauri android build --apk --target aarch64` (con `NDK_HOME` apuntando al NDK 30).
+- PC: `scripts/fetch-ffmpeg.ps1` y luego `npm run tauri build` en `app/`.
 ## 6. Qué hace falta
 
 - **NAS**: Container Manager instalado y una carpeta para los datos del contenedor (por ejemplo `docker/dupper`). Para instalar y actualizar: subir la imagen por Container Manager o acceso SSH (lo vemos al empezar la 7a).

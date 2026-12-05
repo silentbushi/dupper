@@ -14,13 +14,33 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Release signing key, kept outside the repository (see docs/plans/2026-12-05-android-design.md).
+val keystoreProperties = Properties().apply {
+    val local = System.getenv("LOCALAPPDATA")
+    val propFile = if (local != null) file("$local/Dupper/android/keystore.properties") else null
+    if (propFile != null && propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     compileSdk = 37
+    signingConfigs {
+        if (keystoreProperties.containsKey("storeFile")) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("password")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("password")
+            }
+        }
+    }
     namespace = "com.dupper.mobile"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.dupper.mobile"
-        minSdk = 24
+        // Android 10+: the gallery and trash APIs Dupper uses.
+        minSdk = 29
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
@@ -39,6 +59,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }
