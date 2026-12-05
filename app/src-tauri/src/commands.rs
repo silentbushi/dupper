@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 use crate::faces_job::{self, FacesSummary};
 use crate::rename_job::{self, Filter, Preview, RenameSummary};
-use dupper_faces::{FacePage, GroupKey, LibraryStats, PersonGroup};
+use dupper_faces::{FacePage, GroupKey, LibraryStats, MediaFilter, PersonGroup};
 use crate::scan_job::{self, Summary};
 
 type CmdResult<T> = Result<T, String>;
@@ -381,12 +381,13 @@ pub async fn people_list(app: AppHandle, include_hidden: bool) -> CmdResult<Vec<
 pub async fn person_faces(
     app: AppHandle,
     key: GroupKey,
+    media: Option<MediaFilter>,
     offset: usize,
     limit: usize,
 ) -> CmdResult<FacePage> {
     let handle = app.clone();
     blocking(app, move |state| {
-        let page = state.with_faces(|s| s.faces(key, offset, limit))?;
+        let page = state.with_faces(|s| s.faces(key, media.unwrap_or_default(), offset, limit))?;
         // Photos from folders analysed in an earlier session must be viewable too.
         let dirs: HashSet<&Path> = page.faces.iter().filter_map(|f| f.path.parent()).collect();
         let scope = handle.asset_protocol_scope();

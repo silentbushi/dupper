@@ -20,7 +20,7 @@ type Mode = "native" | "thumbnail" | "failed";
 
 /** Shows the file itself when the webview can, otherwise a generated preview
  * (HEIC, RAW, or a video whose codec the webview can't play, like HEVC). */
-export function Preview({ file }: { file: FileEntry }) {
+export function Preview({ file, startMs }: { file: FileEntry; startMs?: number }) {
   const ext = extension(file.path);
   const native = file.kind === "video" ? NATIVE_VIDEOS.has(ext) : NATIVE_IMAGES.has(ext);
   const [mode, setMode] = useState<Mode>(native ? "native" : "thumbnail");
@@ -54,7 +54,7 @@ export function Preview({ file }: { file: FileEntry }) {
   if (mode === "native") {
     return (
       <video
-        src={src}
+        src={startMs ? `${src}#t=${(startMs / 1000).toFixed(1)}` : src}
         controls
         muted
         preload="metadata"

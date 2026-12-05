@@ -450,6 +450,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
         Stage::ImageFingerprint => "Huella de foto",
         Stage::Metadata => "Metadatos",
         Stage::Faces => "Caras",
+        Stage::VideoFaces => "Caras en videos",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(

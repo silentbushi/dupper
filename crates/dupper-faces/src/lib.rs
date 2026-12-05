@@ -9,7 +9,8 @@ pub mod store;
 
 pub use cluster::{ClusterParams, cluster};
 pub use store::{
-    ClusterStats, FaceKind, FacePage, FaceRef, FaceStore, GroupKey, LibraryStats, NewFace, PersonGroup,
+    ClusterStats, FaceKind, FacePage, FaceRef, FaceStore, GroupKey, LibraryStats, MediaFilter, NewFace,
+    PersonGroup,
 };
 
 /// Length of a face embedding (ArcFace).

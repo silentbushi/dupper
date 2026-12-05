@@ -212,12 +212,16 @@ export interface GroupKey {
 /** Real people (photos) or drawn anime characters. */
 export type FaceKind = "human" | "anime";
 
+/** Faces from photos, from videos, or both. */
+export type MediaFilter = "all" | "photos" | "videos";
+
 export interface PersonGroup {
   key: GroupKey;
   kind: FaceKind;
   name: string | null;
   faces: number;
   photos: number;
+  videos: number;
   /** Face ID of the best picture. */
   cover: number;
   hidden: boolean;
@@ -229,6 +233,8 @@ export interface FaceRef {
   score: number;
   /** Assigned by the user rather than suggested by the grouping. */
   confirmed: boolean;
+  /** Set when `path` is a video: when the face shows, in milliseconds. */
+  video_ms: number | null;
 }
 
 export interface FacePage {
@@ -240,6 +246,9 @@ export interface LibraryStats {
   photos: number;
   /** Drawn (anime, illustration, cartoon). */
   drawn: number;
+  videos: number;
+  /** One per person and video. */
+  video_faces: number;
   photos_with_faces: number;
   faces: number;
   anime_faces: number;
@@ -255,6 +264,11 @@ export interface FacesSummary {
   faces_found: number;
   characters_found: number;
   drawn: number;
+  videos: number;
+  videos_analyzed: number;
+  video_faces: number;
+  /** False when FFmpeg is missing and videos were skipped. */
+  videos_searched: boolean;
   errors: number;
   first_error: string | null;
   clusters: number;
@@ -270,8 +284,8 @@ export interface FacesStatus {
 }
 
 export interface FacesProgress {
-  step: "models" | "loading" | "listing" | "faces" | "grouping";
-  /** Bytes while downloading models, photos while analysing. */
+  step: "models" | "loading" | "listing" | "faces" | "videos" | "grouping";
+  /** Bytes while downloading models, photos or videos while analysing. */
   done: number;
   /** 0 when unknown. */
   total: number;
@@ -309,8 +323,8 @@ export const api = {
   facesAnalyze: (root: string) => invoke<void>("faces_analyze", { root }),
   facesCancel: () => invoke<void>("faces_cancel"),
   peopleList: (includeHidden: boolean) => invoke<PersonGroup[]>("people_list", { includeHidden }),
-  personFaces: (key: GroupKey, offset: number, limit: number) =>
-    invoke<FacePage>("person_faces", { key, offset, limit }),
+  personFaces: (key: GroupKey, media: MediaFilter, offset: number, limit: number) =>
+    invoke<FacePage>("person_faces", { key, media, offset, limit }),
   /** Returns the person's ID; naming like an existing person merges both. */
   personName: (key: GroupKey, name: string) => invoke<number>("person_name", { key, name }),
   personMerge: (from: GroupKey, into: number) => invoke<void>("person_merge", { from, into }),

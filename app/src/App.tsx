@@ -82,10 +82,14 @@ export default function App() {
         s().setFacesJob(null);
         s().facesChanged();
         const sum = e.payload;
-        const errors = sum.errors > 0 ? ` ${formatCount(sum.errors)} fotos no se pudieron leer.` : "";
+        const errors = sum.errors > 0 ? ` ${formatCount(sum.errors)} archivos no se pudieron leer.` : "";
+        const videos = sum.videos_searched
+          ? `, ${formatCount(sum.videos_analyzed)} videos (${formatCount(sum.video_faces)} caras)`
+          : "";
+        const noFfmpeg = !sum.videos_searched && sum.videos > 0 ? " Los videos se omitieron porque falta FFmpeg." : "";
         s().showToast({
           kind: sum.errors > 0 ? "warn" : "ok",
-          text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos, ${formatCount(sum.clusters)} grupos.${errors}`,
+          text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos${videos}; ${formatCount(sum.clusters)} grupos.${noFfmpeg}${errors}`,
         });
       }),
       listen<ScanFailed>("faces-failed", (e) => {

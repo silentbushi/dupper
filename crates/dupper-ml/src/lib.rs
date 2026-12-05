@@ -10,7 +10,9 @@ pub mod detect;
 pub mod engine;
 pub mod models;
 pub mod pipeline;
+pub mod video;
 
 pub use engine::{FaceEngine, Provider};
 pub use models::ModelFiles;
 pub use pipeline::{FACES_VERSION, FaceAnalysis, analyze_faces};
+pub use video::{VIDEO_FACES_VERSION, VideoFaceAnalysis, analyze_video_faces};

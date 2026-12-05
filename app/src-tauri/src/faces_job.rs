@@ -1,5 +1,6 @@
 //! Face analysis in the background: downloads the models the first time, loads them
-//! on the GPU, finds faces in every photo of a folder and regroups the library.
+//! on the GPU, finds faces in every photo and video of a folder and regroups the
+//! library.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -7,9 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use dupper_core::{Error, MediaKind, ProgressEvent, ScanOptions, scan, storage};
+use dupper_core::{Error, MediaKind, ProgressEvent, ScanOptions, Stage, scan, storage};
 use dupper_faces::{ClusterParams, FaceStore};
-use dupper_ml::{FaceEngine, analyze_faces, models};
+use dupper_ml::{FaceEngine, analyze_faces, analyze_video_faces, models};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -25,8 +26,12 @@ enum Step {
     Loading,
     Listing,
     Faces,
+    Videos,
     Grouping,
 }
+
+/// Videos sampled at once: each holds up to 40 decoded frames in memory.
+const VIDEO_THREADS: usize = 6;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct FacesSummary {
@@ -40,6 +45,12 @@ pub struct FacesSummary {
     pub characters_found: usize,
     /// Drawn photos among them.
     pub drawn: usize,
+    pub videos: usize,
+    pub videos_analyzed: usize,
+    /// People found in the videos analysed in this run (once per video).
+    pub video_faces: usize,
+    /// False when FFmpeg is missing and videos were skipped.
+    pub videos_searched: bool,
     pub errors: usize,
     pub first_error: Option<String>,
     pub clusters: usize,
@@ -108,17 +119,13 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
     let mut listed = 0u64;
     let opts = ScanOptions {
         images: true,
-        videos: false,
+        videos: true,
     };
-    let scanned = scan(&root, &opts, &cancel, |_| {
+    let files = scan(&root, &opts, &cancel, |_| {
         listed += 1;
         emitter.emit(Step::Listing, listed, 0, false);
-    })?;
-    let files: Vec<_> = scanned
-        .files
-        .into_iter()
-        .filter(|f| f.kind == MediaKind::Image)
-        .collect();
+    })?
+    .files;
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(storage::default_io_threads(&root))
@@ -128,14 +135,19 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
     let mut store = FaceStore::open(&path)?;
     let done = AtomicU64::new(0);
     let total = AtomicU64::new(0);
+    let step = |stage: Stage| match stage {
+        Stage::VideoFaces => Step::Videos,
+        _ => Step::Faces,
+    };
     let progress = |event: ProgressEvent| match event {
-        ProgressEvent::StageStarted { files, .. } => {
+        ProgressEvent::StageStarted { stage, files } => {
+            done.store(0, Ordering::Relaxed);
             total.store(files as u64, Ordering::Relaxed);
-            emitter.emit(Step::Faces, 0, files as u64, true);
+            emitter.emit(step(stage), 0, files as u64, true);
         }
-        ProgressEvent::FileDone { .. } => {
+        ProgressEvent::FileDone { stage, .. } => {
             let d = done.fetch_add(1, Ordering::Relaxed) + 1;
-            emitter.emit(Step::Faces, d, total.load(Ordering::Relaxed), false);
+            emitter.emit(step(stage), d, total.load(Ordering::Relaxed), false);
         }
     };
     let analysis = analyze_faces(
@@ -147,12 +159,37 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
         &cancel,
         &progress,
     )?;
+    let videos = match state.ffmpeg.as_ref() {
+        Some(ff) => {
+            let video_pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(storage::default_video_threads(&root).min(VIDEO_THREADS))
+                .build()
+                .map_err(|e| Error::Invalid(e.to_string()))?;
+            Some(analyze_video_faces(
+                &files,
+                ff,
+                engine,
+                &mut store,
+                &video_pool,
+                &cancel,
+                &progress,
+            )?)
+        }
+        None => None,
+    };
 
+    // Without FFmpeg the videos weren't analysed, but what was learnt from them
+    // before stays as long as they exist.
     let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
     store.prune(&root, &present)?;
     emitter.emit(Step::Grouping, 0, 0, true);
     let clusters = store.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME)?;
 
+    let errors: Vec<_> = analysis
+        .errors
+        .iter()
+        .chain(videos.iter().flat_map(|v| &v.errors))
+        .collect();
     Ok(FacesSummary {
         root,
         images: analysis.images,
@@ -161,8 +198,12 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<
         faces_found: analysis.faces,
         characters_found: analysis.anime_faces,
         drawn: analysis.drawn,
-        errors: analysis.errors.len(),
-        first_error: analysis.errors.first().map(|e| {
+        videos: files.iter().filter(|f| f.kind == MediaKind::Video).count(),
+        videos_analyzed: videos.as_ref().map_or(0, |v| v.analyzed),
+        video_faces: videos.as_ref().map_or(0, |v| v.faces),
+        videos_searched: videos.is_some(),
+        errors: errors.len(),
+        first_error: errors.first().map(|e| {
             let path = e.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
             format!("{path}: {}", e.message)
         }),

@@ -179,7 +179,7 @@ Implementado en fase 4 (`dupper-rename`, portable; lectura de metadatos en `dupp
 
 ## 6. Módulo de reconocimiento facial (solo PC con GPU)
 
-Fase 5a implementada (fotos; videos pendientes). Dos crates:
+Fases 5a (fotos) y 5b (videos) implementadas. Dos crates:
 
 - `dupper-faces` (**portable**): `faces.db` (`%LOCALAPPDATA%\Dupper\faces.db`) con fotos analizadas, caras (caja y puntos normalizados, embedding 512-d, miniatura JPEG de 128 px), personas, y el agrupado. La futura app Android puede leer y nombrar sin GPU.
 - `dupper-ml` (**solo escritorio**): ONNX Runtime 1.31 (`ort` 2.0.0-rc.15, enlazado estático; solo `DirectML.dll` acompaña al ejecutable).
@@ -200,7 +200,11 @@ Fase 5a implementada (fotos; videos pendientes). Dos crates:
   - Personas y personajes nunca se mezclan: tipo por cara y por persona, nombres independientes, no se pueden unir ni mover entre tipos. UI con pestañas Personas / Personajes.
   - Western cartoons (Simpsons…): el clasificador los marca como dibujo; CCIP está entrenado con anime, sin medir aún con ese tipo de imágenes.
 - Renombrar archivos (fase 4) y deshacer mueven también sus caras (`FaceStore::rename_paths`).
-- Pendiente (5b): videos (fotogramas ~1 fps, seguimiento por IoU, mejores caras por pista).
+- **Caras en videos (5b, solo personas)** (`analyze_video_faces`, `VIDEO_FACES_VERSION` 2): un fotograma cada 2 s, máx. 40 por video (repartidos en los largos), a color y reducidos a 960 px, ya derechos (FFmpeg aplica la rotación del móvil). Hasta 60 s se decodifica una sola pasada; en los largos se busca cada fotograma, en tandas de 8 por proceso de FFmpeg con un hilo de decodificación cada una. Los videos dibujados (mediana del clasificador en 8 fotogramas) se omiten: los personajes salen solo de imágenes.
+  - Cada cara de cada fotograma se embebe; las del mismo video se unen por cadenas de similitud ≥ 0.4 (de perfil a frontal a otro perfil), y cada persona queda una vez por video con su cara más típica (la más parecida al resto) y el momento en que sale. Con ≥ 8 fotogramas, una cara vista una sola vez se descarta (borrosa o de paso). Luego se agrupan junto con las caras de las fotos.
+  - **Aprendido en el NAS**: con 40 búsquedas en un solo proceso, una película 4K llevaba FFmpeg a 4–6 GB (40 decodificadores a la vez); en tandas de 8 con un hilo, 400 MB. Quedarse con "la mejor cara" con umbral 0.5 dejaba 20 "personas" en una película: el mismo actor en poses difíciles se queda en 0.40–0.47 consigo mismo. Con cadenas a 0.4: 4.
+  - Resultado en `Z:\zen`: 1,918 videos (782 GB) en 33 min (0.96 videos/s), 1 error (archivo dañado), 335 dibujados omitidos, 2,334 caras de personas en 1,499 videos. Grupos de personas 138 → 224, todos coherentes (0–6 % de pares sin relación). Memoria máxima del proceso más FFmpeg: 4 GB. Agrupado 43 s.
+  - UI: tarjetas con "N fotos · M videos"; en el detalle las caras de video llevan su minuto y el doble clic abre el video en ese momento (los códecs que el webview no reproduce muestran una vista previa).
 - Nota de licencia: los modelos preentrenados de InsightFace son para uso no comercial/investigación — perfecto para uso personal, revisar si algún día se distribuye.
 - Privacidad: todo local; lo único que sale a la red es la descarga única de los modelos. La telemetría de ONNX Runtime está desactivada.
 

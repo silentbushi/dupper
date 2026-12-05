@@ -11,7 +11,7 @@ use clap::Args;
 use dupper_core::{MediaKind, ProgressEvent, ScanOptions, scan, storage};
 use dupper_faces::{ClusterParams, FaceKind, FaceStore};
 use dupper_media::Ffmpeg;
-use dupper_ml::{FaceEngine, analyze_faces, models};
+use dupper_ml::{FaceEngine, analyze_faces, analyze_video_faces, models};
 use indicatif::{HumanCount, HumanDuration, ProgressBar, ProgressStyle};
 
 #[derive(Args)]
@@ -31,9 +31,13 @@ pub struct FacesArgs {
     #[arg(long, default_value_t = 3)]
     min_caras: usize,
 
-    /// Analiza solo las primeras N fotos (para pruebas)
+    /// Analiza solo las primeras N fotos y videos (para pruebas)
     #[arg(long, value_name = "N")]
     limite: Option<usize>,
+
+    /// No busca caras en los videos
+    #[arg(long)]
+    sin_videos: bool,
 
     /// Comprueba la cadena completa con N fotos: cada cara contra su reflejo
     #[arg(long, value_name = "N")]
@@ -64,17 +68,17 @@ pub fn run(args: FacesArgs) -> Result<()> {
     spinner.enable_steady_tick(Duration::from_millis(100));
     let opts = ScanOptions {
         images: true,
-        videos: false,
+        videos: true,
     };
     let mut files = scan(&root, &opts, &no_cancel, |_| spinner.inc(1))?.files;
     spinner.finish_and_clear();
-    files.retain(|f| f.kind == MediaKind::Image);
     let complete = args.limite.is_none();
     if let Some(n) = args.limite {
         files.truncate(n);
     }
 
     if let Some(n) = args.autoprueba {
+        files.retain(|f| f.kind == MediaKind::Image);
         return self_check(&mut engine, &files, ffmpeg.as_ref(), n);
     }
 
@@ -105,6 +109,27 @@ pub fn run(args: FacesArgs) -> Result<()> {
     )?;
     bar.read().unwrap().finish_and_clear();
     let analysis_time = analysis_started.elapsed();
+    let videos_started = Instant::now();
+    let videos = match ffmpeg.as_ref().filter(|_| !args.sin_videos) {
+        Some(ff) => {
+            let video_pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(storage::default_video_threads(&root).min(6))
+                .build()?;
+            let v = analyze_video_faces(
+                &files,
+                ff,
+                &mut engine,
+                &mut store,
+                &video_pool,
+                &no_cancel,
+                &progress,
+            )?;
+            bar.read().unwrap().finish_and_clear();
+            Some(v)
+        }
+        None => None,
+    };
+    let videos_time = videos_started.elapsed();
 
     let pruned = if complete {
         let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
@@ -138,6 +163,34 @@ pub fn run(args: FacesArgs) -> Result<()> {
             analysis.analyzed as f64 / analysis_time.as_secs_f64()
         );
     }
+    match &videos {
+        Some(v) => {
+            println!(
+                "✓ {} videos · {} analizados ahora ({} dibujos, omitidos; {} personas encontradas) · {} al día · {} errores · {}",
+                HumanCount(v.videos as u64),
+                HumanCount(v.analyzed as u64),
+                HumanCount(v.drawn as u64),
+                HumanCount(v.faces as u64),
+                HumanCount(v.cache_hits as u64),
+                HumanCount(v.errors.len() as u64),
+                HumanDuration(videos_time)
+            );
+            if v.analyzed > 0 {
+                println!("  {:.2} videos/s", v.analyzed as f64 / videos_time.as_secs_f64());
+            }
+            for e in v.errors.iter().take(5) {
+                let path = e.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+                println!("  ! {path}: {}", e.message);
+            }
+        }
+        None if args.sin_videos => {}
+        None => println!("  Videos omitidos: no se encontró FFmpeg"),
+    }
+    println!(
+        "  Biblioteca: {} videos, {} caras en videos",
+        HumanCount(stats.videos as u64),
+        HumanCount(stats.video_faces as u64)
+    );
     println!(
         "  Biblioteca: {} fotos ({} dibujos), {} con caras · {} caras reales, {} de personajes · {} personas y {} personajes con nombre{}",
         HumanCount(stats.photos as u64),

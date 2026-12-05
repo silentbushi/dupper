@@ -33,8 +33,8 @@ const DETECT_THRESHOLD: f32 = 0.5;
 /// Faces kept: confident and big enough to recognise.
 const MIN_SCORE: f32 = 0.6;
 const MIN_FACE_PIXELS: f32 = 40.0;
-/// Crowds: only the most confident faces of a photo.
-const MAX_FACES: usize = 20;
+/// Crowds: only the most confident faces of a photo (or of a video).
+pub(crate) const MAX_FACES: usize = 20;
 /// Decoded photos waiting for the GPU.
 const QUEUE: usize = 8;
 /// Photos saved per transaction.
@@ -162,20 +162,49 @@ impl Batcher<'_> {
     }
 }
 
+/// The real faces worth keeping in an image, best first, from an input made by
+/// [`detector_input`].
+pub(crate) fn human_faces(engine: &mut FaceEngine, input: (Vec<f32>, f32)) -> Result<Vec<Detection>, Error> {
+    Ok(engine
+        .detect(input.0, input.1, DETECT_THRESHOLD)
+        .map_err(Error::Invalid)?
+        .into_iter()
+        .filter(|d| d.score >= MIN_SCORE && d.width().min(d.height()) >= MIN_FACE_PIXELS)
+        .take(MAX_FACES)
+        .collect())
+}
+
+/// A real face ready to store once its embedding is set.
+pub(crate) fn human_face(image: &RgbImage, d: &Detection) -> NewFace {
+    let (w, h) = image.dimensions();
+    let (fw, fh) = (w as f32, h as f32);
+    NewFace {
+        kind: FaceKind::Human,
+        bbox: normalized_box(&d.bbox, fw, fh),
+        score: d.score,
+        landmarks: d.landmarks.map(|[x, y]| [x / fw, y / fh]),
+        pixels: d.width().min(d.height()),
+        embedding: Vec::new(),
+        thumb: thumbnail(image, &d.bbox),
+        video_ms: None,
+    }
+}
+
+fn normalized_box(b: &[f32; 4], w: f32, h: f32) -> [f32; 4] {
+    [
+        (b[0] / w).clamp(0.0, 1.0),
+        (b[1] / h).clamp(0.0, 1.0),
+        (b[2] / w).clamp(0.0, 1.0),
+        (b[3] / h).clamp(0.0, 1.0),
+    ]
+}
+
 /// Detects the faces of one photo (embeddings still empty) and returns them with
 /// the crops to embed and their kind.
 fn detect_faces(engine: &mut FaceEngine, p: Prepared) -> Result<(Waiting, Vec<RgbImage>, FaceKind), Error> {
     let drawn = engine.drawn_score_of(p.style).map_err(Error::Invalid)?;
     let (w, h) = p.image.dimensions();
     let (fw, fh) = (w as f32, h as f32);
-    let norm = |b: &[f32; 4]| {
-        [
-            (b[0] / fw).clamp(0.0, 1.0),
-            (b[1] / fh).clamp(0.0, 1.0),
-            (b[2] / fw).clamp(0.0, 1.0),
-            (b[3] / fh).clamp(0.0, 1.0),
-        ]
-    };
     let big_enough = |b: &[f32; 4]| (b[2] - b[0]).min(b[3] - b[1]) >= MIN_FACE_PIXELS;
 
     let (faces, crops, kind) = if drawn >= anime::DRAWN {
@@ -194,36 +223,20 @@ fn detect_faces(engine: &mut FaceEngine, p: Prepared) -> Result<(Waiting, Vec<Rg
             .iter()
             .map(|(score, b)| NewFace {
                 kind: FaceKind::Anime,
-                bbox: norm(b),
+                bbox: normalized_box(b, fw, fh),
                 score: *score,
                 landmarks: [[0.0; 2]; 5],
                 pixels: (b[2] - b[0]).min(b[3] - b[1]),
                 embedding: Vec::new(),
                 thumb: thumbnail(&p.image, b),
+                video_ms: None,
             })
             .collect();
         (faces, crops, FaceKind::Anime)
     } else {
-        let keep: Vec<Detection> = engine
-            .detect(p.human.0, p.human.1, DETECT_THRESHOLD)
-            .map_err(Error::Invalid)?
-            .into_iter()
-            .filter(|d| d.score >= MIN_SCORE && big_enough(&d.bbox))
-            .take(MAX_FACES)
-            .collect();
+        let keep = human_faces(engine, p.human)?;
         let crops = keep.iter().map(|d| align(&p.image, &d.landmarks)).collect();
-        let faces = keep
-            .iter()
-            .map(|d| NewFace {
-                kind: FaceKind::Human,
-                bbox: norm(&d.bbox),
-                score: d.score,
-                landmarks: d.landmarks.map(|[x, y]| [x / fw, y / fh]),
-                pixels: d.width().min(d.height()),
-                embedding: Vec::new(),
-                thumb: thumbnail(&p.image, &d.bbox),
-            })
-            .collect();
+        let faces = keep.iter().map(|d| human_face(&p.image, d)).collect();
         (faces, crops, FaceKind::Human)
     };
     Ok((

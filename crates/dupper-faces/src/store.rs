@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use dupper_core::{Error, FileEntry, Result};
+use dupper_core::{Error, FileEntry, MediaKind, Result};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 
@@ -70,6 +70,8 @@ pub struct NewFace {
     pub embedding: Vec<f32>,
     /// Small JPEG of the face for the UI.
     pub thumb: Vec<u8>,
+    /// For a face found in a video: when it shows best, in milliseconds.
+    pub video_ms: Option<u64>,
 }
 
 /// A group of faces shown as one person: a named person, or a cluster nobody named.
@@ -78,6 +80,26 @@ pub struct NewFace {
 pub enum GroupKey {
     Person(i64),
     Cluster(i64),
+}
+
+/// Which faces of a group to list: from photos, from videos, or both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaFilter {
+    #[default]
+    All,
+    Photos,
+    Videos,
+}
+
+impl MediaFilter {
+    fn allows(self, video: bool) -> bool {
+        match self {
+            MediaFilter::All => true,
+            MediaFilter::Photos => !video,
+            MediaFilter::Videos => video,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,6 +111,8 @@ pub struct PersonGroup {
     pub faces: usize,
     /// Distinct photos.
     pub photos: usize,
+    /// Distinct videos.
+    pub videos: usize,
     /// Best face to represent the group.
     pub cover: i64,
     pub hidden: bool,
@@ -101,6 +125,8 @@ pub struct FaceRef {
     pub score: f32,
     /// Assigned to this person by the user (rather than inherited from its cluster).
     pub confirmed: bool,
+    /// Set when `path` is a video: when the face shows, in milliseconds.
+    pub video_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -115,6 +141,10 @@ pub struct LibraryStats {
     pub photos: usize,
     /// Of those, drawn (anime, illustration, cartoon).
     pub drawn: usize,
+    /// Videos analysed.
+    pub videos: usize,
+    /// Real faces found in videos (one per person and video).
+    pub video_faces: usize,
     pub photos_with_faces: usize,
     /// Real faces not removed by the user.
     pub faces: usize,
@@ -140,6 +170,7 @@ struct Row {
     id: i64,
     kind: FaceKind,
     file_id: i64,
+    video: bool,
     cluster: i64,
     person: Option<i64>,
     quality: f32,
@@ -212,6 +243,9 @@ impl FaceStore {
         add_column(&conn, "files", "drawn", "REAL")?;
         add_column(&conn, "faces", "kind", "INTEGER NOT NULL DEFAULT 0")?;
         add_column(&conn, "people", "kind", "INTEGER NOT NULL DEFAULT 0")?;
+        // v0.5.1: faces in videos.
+        add_column(&conn, "files", "video", "INTEGER NOT NULL DEFAULT 0")?;
+        add_column(&conn, "faces", "video_ms", "INTEGER")?;
         Ok(Self { conn })
     }
 
@@ -248,17 +282,18 @@ impl FaceStore {
         {
             let mut delete = tx.prepare_cached("DELETE FROM files WHERE path = ?1")?;
             let mut file = tx.prepare_cached(
-                "INSERT INTO files (path, size, mtime, version, width, height, drawn)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO files (path, size, mtime, version, width, height, drawn, video)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             let mut face = tx.prepare_cached(
-                "INSERT INTO faces (file_id, x1, y1, x2, y2, score, pixels, landmarks, embedding, thumb, kind)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO faces (file_id, x1, y1, x2, y2, score, pixels, landmarks, embedding, thumb, kind, video_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             for (entry, (w, h), drawn, faces) in items {
                 let key = path_key(&entry.path);
                 delete.execute([&key])?;
-                file.execute(params![key, entry.size as i64, entry.mtime, version, w, h, drawn])?;
+                let video = entry.kind == MediaKind::Video;
+                file.execute(params![key, entry.size as i64, entry.mtime, version, w, h, drawn, video])?;
                 let file_id = tx.last_insert_rowid();
                 for f in faces {
                     if f.embedding.len() != f.kind.dim() {
@@ -281,6 +316,7 @@ impl FaceStore {
                         floats_to_blob(&f.embedding),
                         f.thumb,
                         f.kind.code(),
+                        f.video_ms.map(|ms| ms as i64),
                     ])?;
                 }
             }
@@ -392,8 +428,13 @@ impl FaceStore {
             Ok(self.conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as usize)
         };
         Ok(LibraryStats {
-            photos: count("SELECT COUNT(*) FROM files")?,
-            drawn: count("SELECT COUNT(*) FROM files WHERE drawn >= 0.5")?,
+            photos: count("SELECT COUNT(*) FROM files WHERE video = 0")?,
+            drawn: count("SELECT COUNT(*) FROM files WHERE video = 0 AND drawn >= 0.5")?,
+            videos: count("SELECT COUNT(*) FROM files WHERE video = 1")?,
+            video_faces: count(
+                "SELECT COUNT(*) FROM faces JOIN files ON files.id = faces.file_id
+                 WHERE faces.ignored = 0 AND faces.kind = 0 AND files.video = 1",
+            )?,
             photos_with_faces: count(
                 "SELECT COUNT(DISTINCT file_id) FROM faces WHERE ignored = 0",
             )?,
@@ -406,19 +447,24 @@ impl FaceStore {
 
     fn rows(&self) -> Result<Vec<Row>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, file_id, cluster, person_id, score, pixels, kind FROM faces WHERE ignored = 0",
+            "SELECT faces.id, faces.file_id, faces.cluster, faces.person_id, faces.score,
+                    faces.pixels, faces.kind, files.video
+             FROM faces JOIN files ON files.id = faces.file_id WHERE faces.ignored = 0",
         )?;
         let rows = stmt.query_map([], |r| {
             let score: f32 = r.get(4)?;
             let pixels: f32 = r.get(5)?;
+            let video: bool = r.get(7)?;
             Ok(Row {
                 kind: FaceKind::from_code(r.get(6)?),
                 id: r.get(0)?,
                 file_id: r.get(1)?,
+                video,
                 cluster: r.get(2)?,
                 person: r.get(3)?,
-                // Confident, reasonably large faces make the best covers.
-                quality: score * pixels.min(160.0),
+                // Confident, reasonably large faces make the best covers; photos
+                // before video frames (often blurrier).
+                quality: score * pixels.min(160.0) * if video { 0.8 } else { 1.0 },
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -468,6 +514,7 @@ impl FaceStore {
             kind: FaceKind,
             faces: usize,
             photos: HashSet<i64>,
+            videos: HashSet<i64>,
             cover: (f32, i64),
         }
         let mut groups: HashMap<GroupKey, Acc> = HashMap::new();
@@ -479,10 +526,15 @@ impl FaceStore {
                 kind: r.kind,
                 faces: 0,
                 photos: HashSet::new(),
+                videos: HashSet::new(),
                 cover: (f32::MIN, r.id),
             });
             acc.faces += 1;
-            acc.photos.insert(r.file_id);
+            if r.video {
+                acc.videos.insert(r.file_id);
+            } else {
+                acc.photos.insert(r.file_id);
+            }
             if r.quality > acc.cover.0 {
                 acc.cover = (r.quality, r.id);
             }
@@ -512,6 +564,7 @@ impl FaceStore {
                     name,
                     faces: acc.faces,
                     photos: acc.photos.len(),
+                    videos: acc.videos.len(),
                     cover: acc.cover.1,
                     hidden,
                 })
@@ -527,29 +580,30 @@ impl FaceStore {
         Ok(out)
     }
 
-    /// Faces of one group, best first.
-    pub fn faces(&self, key: GroupKey, offset: usize, limit: usize) -> Result<FacePage> {
+    /// Faces of one group from the chosen media, best first.
+    pub fn faces(&self, key: GroupKey, media: MediaFilter, offset: usize, limit: usize) -> Result<FacePage> {
         let rows = self.rows()?;
         let owners = Self::owners(&rows);
         let mut members: Vec<&Row> = rows
             .iter()
-            .filter(|r| Self::group_of(r, &owners) == Some(key))
+            .filter(|r| media.allows(r.video) && Self::group_of(r, &owners) == Some(key))
             .collect();
         members.sort_by(|a, b| b.quality.total_cmp(&a.quality).then(a.id.cmp(&b.id)));
         let total = members.len();
         let mut stmt = self.conn.prepare_cached(
-            "SELECT files.path, faces.score FROM faces JOIN files ON files.id = faces.file_id
-             WHERE faces.id = ?1",
+            "SELECT files.path, faces.score, faces.video_ms FROM faces
+             JOIN files ON files.id = faces.file_id WHERE faces.id = ?1",
         )?;
         let mut faces = Vec::new();
         for r in members.into_iter().skip(offset).take(limit) {
-            let (path, score): (String, f32) =
-                stmt.query_row([r.id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let (path, score, video_ms): (String, f32, Option<i64>) =
+                stmt.query_row([r.id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
             faces.push(FaceRef {
                 id: r.id,
                 path: PathBuf::from(path),
                 score,
                 confirmed: matches!(key, GroupKey::Person(p) if r.person == Some(p)),
+                video_ms: video_ms.map(|ms| ms as u64),
             });
         }
         Ok(FacePage { total, faces })
@@ -771,7 +825,6 @@ fn blob_to_floats(b: &[u8]) -> Vec<f32> {
 mod tests {
     use super::*;
     use crate::cluster::tests::Rng;
-    use dupper_core::MediaKind;
 
     fn entry(path: &str) -> FileEntry {
         FileEntry {
@@ -793,6 +846,7 @@ mod tests {
             pixels: 80.0,
             embedding,
             thumb: vec![0xFF, 0xD8],
+            video_ms: None,
         }
     }
 
@@ -857,7 +911,7 @@ mod tests {
         let alice = store.name_group(people[0].key, "Alice").unwrap();
         let bob = store.name_group(people[1].key, "Bob").unwrap();
 
-        let page = store.faces(GroupKey::Person(bob), 0, 100).unwrap();
+        let page = store.faces(GroupKey::Person(bob), MediaFilter::All, 0, 100).unwrap();
         assert_eq!(page.total, 5);
         assert!(page.faces.iter().all(|f| f.confirmed));
         store.move_faces(&[page.faces[0].id], alice).unwrap();
@@ -897,7 +951,7 @@ mod tests {
             .put(1, extra.iter().zip(&faces).map(|(f, v)| (f, (640, 480), Some(0.0), v.as_slice())))
             .unwrap();
         store.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME).unwrap();
-        let page = store.faces(GroupKey::Person(alice), 0, 100).unwrap();
+        let page = store.faces(GroupKey::Person(alice), MediaFilter::All, 0, 100).unwrap();
         assert_eq!(page.total, 10);
         assert_eq!(page.faces.iter().filter(|f| !f.confirmed).count(), 2);
     }
@@ -943,6 +997,42 @@ mod tests {
         assert!(store.merge(GroupKey::Person(character), person).is_err());
         let stats = store.stats().unwrap();
         assert_eq!((stats.people, stats.characters, stats.drawn, stats.anime_faces), (1, 1, 5, 5));
+    }
+
+    #[test]
+    fn faces_in_videos_join_people_and_count_apart() {
+        let (mut store, _) = library();
+        let people = store.people(false).unwrap();
+        let alice = store.name_group(people[0].key, "Alice").unwrap();
+        let sample = store.faces(GroupKey::Person(alice), MediaFilter::All, 0, 1).unwrap().faces[0].id;
+        let embedding: Vec<u8> = store
+            .conn
+            .query_row("SELECT embedding FROM faces WHERE id = ?1", [sample], |r| r.get(0))
+            .unwrap();
+        let mut clip = entry(r"Z:\videos\fiesta.mp4");
+        clip.kind = MediaKind::Video;
+        let mut f = face(blob_to_floats(&embedding));
+        f.video_ms = Some(12_500);
+        store.put(1, [(&clip, (960, 540), Some(0.0), std::slice::from_ref(&f))]).unwrap();
+        store.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME).unwrap();
+
+        let group = store
+            .people(false)
+            .unwrap()
+            .into_iter()
+            .find(|g| g.key == GroupKey::Person(alice))
+            .unwrap();
+        assert_eq!((group.faces, group.photos, group.videos), (9, 8, 1));
+        let page = store.faces(GroupKey::Person(alice), MediaFilter::All, 0, 100).unwrap();
+        let in_clip = page.faces.iter().find(|f| f.path == clip.path).unwrap();
+        assert_eq!(in_clip.video_ms, Some(12_500));
+        assert_ne!(page.faces[0].path, clip.path, "a photo makes the better cover");
+        let only = |media| store.faces(GroupKey::Person(alice), media, 0, 100).unwrap();
+        assert_eq!(only(MediaFilter::Videos).total, 1);
+        assert_eq!(only(MediaFilter::Videos).faces[0].path, clip.path);
+        assert_eq!(only(MediaFilter::Photos).total, 8);
+        let stats = store.stats().unwrap();
+        assert_eq!((stats.photos, stats.videos, stats.video_faces), (14, 1, 1));
     }
 
     #[test]

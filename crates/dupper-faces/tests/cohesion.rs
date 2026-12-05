@@ -66,3 +66,47 @@ fn cluster_cohesion() {
     }
     }
 }
+
+/// Faces kept per video and how alike they are, to tune the per-video
+/// deduplication: `DUPPER_FACES_DB=… cargo test --release -p dupper-faces --test
+/// cohesion video_faces -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn video_faces() {
+    let path = std::env::var_os("DUPPER_FACES_DB")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| FaceStore::default_path().unwrap());
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT faces.file_id, faces.score, faces.pixels, faces.embedding FROM faces
+             JOIN files ON files.id = faces.file_id WHERE files.video = 1 AND faces.kind = 0",
+        )
+        .unwrap();
+    let mut by: HashMap<i64, Vec<(f32, f32, Vec<f32>)>> = HashMap::new();
+    for row in stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get::<_, Vec<u8>>(3)?)))
+        .unwrap()
+    {
+        let (f, score, pixels, b) = row.unwrap();
+        let e: Vec<f32> = b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
+        by.entry(f).or_default().push((score, pixels, e));
+    }
+    let mut counts: Vec<usize> = by.values().map(Vec::len).collect();
+    counts.sort();
+    println!("{} videos con caras; caras por video: {:?}", counts.len(), counts);
+    let mut best: Vec<f32> = Vec::new();
+    for faces in by.values().filter(|f| f.len() >= 2).take(5) {
+        println!("video con {} caras:", faces.len());
+        for (i, (score, pixels, e)) in faces.iter().enumerate() {
+            let max = faces
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, o)| similarity(e, &o.2))
+                .fold(f32::MIN, f32::max);
+            best.push(max);
+            println!("  score {score:.2} · {pixels:>4.0} px · más parecida {max:.2}");
+        }
+    }
+}

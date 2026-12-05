@@ -89,7 +89,7 @@ impl From<Stage> for StageName {
             Stage::VideoFingerprint => Self::VideoFingerprint,
             Stage::ImageFingerprint => Self::ImageFingerprint,
             Stage::Metadata => Self::Metadata,
-            Stage::Faces => Self::Faces,
+            Stage::Faces | Stage::VideoFaces => Self::Faces,
         }
     }
 }

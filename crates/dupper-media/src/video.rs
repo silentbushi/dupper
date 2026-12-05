@@ -194,6 +194,169 @@ fn seek_frames(ff: &Ffmpeg, path: &Path, times: &[String]) -> Vec<Frame> {
         .collect()
 }
 
+/// Up to this length, color frames are taken in one decoding pass.
+const COLOR_SEQUENTIAL_MAX_MS: u64 = 60_000;
+const COLOR_FRAMES_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Evenly spaced timestamps (ms) at least `every_ms` apart, at most `max` of them,
+/// each in the middle of its slice of the video.
+pub fn frame_times(duration_ms: u64, every_ms: u64, max: usize) -> Vec<u64> {
+    let n = duration_ms.div_ceil(every_ms.max(1)).clamp(1, max.max(1) as u64);
+    (0..n)
+        .map(|k| (duration_ms as f64 * (k as f64 + 0.5) / n as f64) as u64)
+        .collect()
+}
+
+/// Color frames at `times_ms`, shrunk to fit `side`×`side` (never enlarged) and
+/// upright (FFmpeg applies the rotation phones record). Frames that couldn't be
+/// decoded are left out.
+pub fn color_frames(
+    ff: &Ffmpeg,
+    path: &Path,
+    duration_ms: u64,
+    times_ms: &[u64],
+    side: u32,
+) -> Vec<(u64, ::image::RgbImage)> {
+    let times: Vec<String> = times_ms
+        .iter()
+        .map(|t| format!("{:.3}", *t as f64 / 1000.0))
+        .collect();
+    let scale = format!(
+        "scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease,format=rgb24"
+    );
+    let frames = (duration_ms <= COLOR_SEQUENTIAL_MAX_MS)
+        .then(|| sequential_color(ff, path, &times, &scale))
+        .flatten()
+        .unwrap_or_else(|| seek_color(ff, path, &times, &scale));
+    times_ms
+        .iter()
+        .zip(frames)
+        .filter_map(|(t, f)| Some((*t, f?)))
+        .collect()
+}
+
+fn sequential_color(
+    ff: &Ffmpeg,
+    path: &Path,
+    times: &[String],
+    scale: &str,
+) -> Option<Vec<Option<::image::RgbImage>>> {
+    let select = times
+        .iter()
+        .map(|t| format!("gte(t\\,{t})*lt(prev_t\\,{t})"))
+        .collect::<Vec<_>>()
+        .join("+");
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into(), path.into()];
+    args.extend(
+        [
+            "-an",
+            "-sn",
+            "-vf",
+            &format!("select='{select}',{scale}"),
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "image2pipe",
+            "-c:v",
+            "ppm",
+            "-",
+        ]
+        .map(OsString::from),
+    );
+    let out = ff.ffmpeg(&args, COLOR_FRAMES_TIMEOUT).ok()?;
+    let frames = parse_ppms(&out);
+    (frames.len() == times.len()).then(|| frames.into_iter().map(Some).collect())
+}
+
+/// Seeks opened per FFmpeg process. Each seek is a separate input with its own
+/// decoder: 40 at once on a 4K movie took 4–6 GB.
+const SEEK_BATCH: usize = 8;
+
+fn seek_color(ff: &Ffmpeg, path: &Path, times: &[String], scale: &str) -> Vec<Option<::image::RgbImage>> {
+    times
+        .chunks(SEEK_BATCH)
+        .flat_map(|chunk| seek_color_batch(ff, path, chunk, scale))
+        .collect()
+}
+
+fn seek_color_batch(ff: &Ffmpeg, path: &Path, times: &[String], scale: &str) -> Vec<Option<::image::RgbImage>> {
+    let Ok(dir) = tempfile::tempdir() else {
+        return vec![None; times.len()];
+    };
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-y".into()];
+    for t in times {
+        // One decoding thread per seek: it only decodes from the previous keyframe,
+        // and every extra thread holds its own frames.
+        args.extend([
+            "-threads".into(),
+            "1".into(),
+            "-ss".into(),
+            t.into(),
+            "-i".into(),
+            path.into(),
+        ]);
+    }
+    let outputs: Vec<_> = (0..times.len())
+        .map(|k| dir.path().join(format!("{k}.ppm")))
+        .collect();
+    for (k, out) in outputs.iter().enumerate() {
+        let map = format!("{k}:v:0");
+        args.extend(
+            [
+                "-map", &map, "-frames:v", "1", "-an", "-sn", "-vf", scale, "-f", "image2pipe",
+                "-c:v", "ppm",
+            ]
+            .map(OsString::from),
+        );
+        args.push(out.into());
+    }
+    let _ = ff.ffmpeg(&args, COLOR_FRAMES_TIMEOUT);
+    outputs
+        .iter()
+        .map(|out| {
+            let bytes = std::fs::read(out).ok()?;
+            parse_ppms(&bytes).into_iter().next()
+        })
+        .collect()
+}
+
+/// Splits concatenated binary PPM (`P6`, 8-bit) images.
+fn parse_ppms(mut data: &[u8]) -> Vec<::image::RgbImage> {
+    let mut out = Vec::new();
+    while let Some((w, h, body)) = ppm_header(data) {
+        let len = w as usize * h as usize * 3;
+        if body.len() < len {
+            break;
+        }
+        match ::image::RgbImage::from_raw(w, h, body[..len].to_vec()) {
+            Some(img) => out.push(img),
+            None => break,
+        }
+        data = &body[len..];
+    }
+    out
+}
+
+/// Width, height and the pixel bytes that follow a `P6` header.
+fn ppm_header(data: &[u8]) -> Option<(u32, u32, &[u8])> {
+    let rest = data.strip_prefix(b"P6")?;
+    let mut fields = [0u32; 3];
+    let mut i = 0;
+    for field in &mut fields {
+        while rest.get(i)?.is_ascii_whitespace() {
+            i += 1;
+        }
+        let start = i;
+        while rest.get(i)?.is_ascii_digit() {
+            i += 1;
+        }
+        *field = std::str::from_utf8(&rest[start..i]).ok()?.parse().ok()?;
+    }
+    // A single whitespace byte separates the header from the pixels.
+    let [w, h, max] = fields;
+    (max == 255 && w > 0 && h > 0).then(|| (w, h, &rest[i + 1..]))
+}
+
 #[derive(Debug, Default)]
 pub struct VideoAnalysis {
     /// Parallel to the input files; `None` for images and failed videos.
@@ -326,6 +489,67 @@ mod tests {
             let seek = seek_frames(&ff, &clip, &times);
             assert!(seek[..FRAMES].iter().all(Option::is_some));
             assert_eq!(seek[FRAMES], None, "past the end");
+        }
+    }
+
+    #[test]
+    fn frame_times_are_spread_and_capped() {
+        assert_eq!(frame_times(5_000, 2_000, 40), [833, 2500, 4166]);
+        assert_eq!(frame_times(500, 2_000, 40), [250]);
+        let long = frame_times(3_600_000, 2_000, 40);
+        assert_eq!(long.len(), 40);
+        assert_eq!(long[0], 45_000);
+    }
+
+    #[test]
+    fn parses_concatenated_ppms() {
+        let mut data = b"P6\n2 1\n255\n".to_vec();
+        data.extend([255, 0, 0, 0, 255, 0]);
+        data.extend(b"P6 1 1 255\n");
+        data.extend([1, 2, 3]);
+        let frames = parse_ppms(&data);
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].get_pixel(1, 0).0, [0, 255, 0]);
+        assert_eq!(frames[1].get_pixel(0, 0).0, [1, 2, 3]);
+        assert!(parse_ppms(b"P6\n2 2\n255\n\x00").is_empty(), "truncated");
+    }
+
+    #[test]
+    fn color_frames_are_upright_and_shrunk() {
+        let Some(ff) = Ffmpeg::locate() else {
+            eprintln!("FFmpeg not found; skipping");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // 10 s and 70 s clips: one pass and seeking. The phone-style rotation tag
+        // turns 640×360 into a portrait frame.
+        for secs in [10, 70] {
+            let plain = dir.path().join(format!("p{secs}.mp4"));
+            let clip = dir.path().join(format!("c{secs}.mp4"));
+            let ok = Command::new("ffmpeg")
+                .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+                .arg(format!("testsrc2=size=640x360:rate=10:duration={secs}"))
+                .args(["-c:v", "libx264"])
+                .arg(&plain)
+                .status()
+                .unwrap()
+                .success()
+                && Command::new("ffmpeg")
+                    .args(["-v", "error", "-y", "-display_rotation", "90", "-i"])
+                    .arg(&plain)
+                    .args(["-c", "copy"])
+                    .arg(&clip)
+                    .status()
+                    .unwrap()
+                    .success();
+            assert!(ok);
+            let meta = probe(&ff, &clip).unwrap();
+            let times = frame_times(meta.duration_ms, 2_000, 40);
+            let frames = color_frames(&ff, &clip, meta.duration_ms, &times, 320);
+            assert_eq!(frames.len(), times.len(), "{secs} s");
+            for (_, f) in &frames {
+                assert_eq!(f.dimensions(), (180, 320), "{secs} s");
+            }
         }
     }
 }

@@ -12,6 +12,8 @@ pub enum Stage {
     Metadata,
     /// Face detection and embeddings.
     Faces,
+    /// Faces of people in videos.
+    VideoFaces,
 }
 
 #[derive(Debug, Clone, Copy)]

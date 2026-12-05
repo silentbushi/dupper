@@ -5,6 +5,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  Film,
   Folder,
   FolderOpen,
   Loader2,
@@ -24,9 +25,10 @@ import {
   type FaceKind,
   type FacesStatus,
   type GroupKey,
+  type MediaFilter,
   type PersonGroup,
 } from "../lib/api";
-import { fileName, formatBytes, formatCount, formatDuration } from "../lib/format";
+import { fileName, formatBytes, formatClock, formatCount, formatDuration } from "../lib/format";
 import { type FacesJob, useStore } from "../store";
 
 /** Faces fetched per page in a person's view. */
@@ -35,6 +37,49 @@ const FACES_PAGE = 120;
 const UNNAMED_STEP = 48;
 
 const sameKey = (a: GroupKey, b: GroupKey) => a.kind === b.kind && a.id === b.id;
+
+const MEDIA_LABEL: Record<MediaFilter, string> = { all: "Todo", photos: "Imágenes", videos: "Videos" };
+
+/** Whether a group has faces from the chosen media. */
+const hasMedia = (g: PersonGroup, media: MediaFilter) =>
+  media === "all" || (media === "photos" ? g.photos > 0 : g.videos > 0);
+
+/** Todo / Imágenes / Videos, with how many items each option shows. */
+function MediaTabs({
+  value,
+  counts,
+  onChange,
+}: {
+  value: MediaFilter;
+  counts: Record<MediaFilter, number>;
+  onChange: (media: MediaFilter) => void;
+}) {
+  return (
+    <div role="tablist" aria-label="Filtrar por tipo de archivo" className="flex rounded-lg border border-line-2 bg-control p-0.5">
+      {(["all", "photos", "videos"] as const).map((m) => (
+        <button
+          key={m}
+          role="tab"
+          aria-selected={value === m}
+          onClick={() => onChange(m)}
+          className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
+            value === m ? "bg-accent-soft text-fg" : "text-muted hover:text-fg"
+          }`}
+        >
+          {MEDIA_LABEL[m]} <span className="ml-0.5 text-dim">{formatCount(counts[m])}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "12 fotos · 3 videos" (drawn characters come from images only). */
+function mediaCount(g: PersonGroup): string {
+  const photos = `${formatCount(g.photos)} ${g.kind === "human" ? (g.photos === 1 ? "foto" : "fotos") : g.photos === 1 ? "imagen" : "imágenes"}`;
+  if (g.videos === 0) return photos;
+  const videos = `${formatCount(g.videos)} ${g.videos === 1 ? "video" : "videos"}`;
+  return g.photos === 0 ? videos : `${photos} · ${videos}`;
+}
 
 export function People() {
   const version = useStore((s) => s.facesVersion);
@@ -48,6 +93,8 @@ export function People() {
   useEffect(reload, [reload, version]);
 
   const [kind, setKind] = useState<FaceKind>("human");
+  // Characters come from images only, so the filter applies to people.
+  const [media, setMedia] = useState<MediaFilter>("all");
   const group = openKey && groups?.find((g) => sameKey(g.key, openKey));
   return (
     <div className="flex max-w-[1240px] flex-col gap-5 px-9 pt-7 pb-10">
@@ -55,6 +102,8 @@ export function People() {
         <PersonDetail
           key={`${group.key.kind}-${group.key.id}`}
           group={group}
+          media={group.kind === "human" && hasMedia(group, media) ? media : "all"}
+          onMedia={setMedia}
           named={(groups ?? []).filter((g) => g.name !== null && g.kind === group.kind)}
           onBack={() => setOpenKey(null)}
           onNavigate={setOpenKey}
@@ -64,6 +113,8 @@ export function People() {
         <Overview
           groups={groups?.filter((g) => g.kind === kind) ?? null}
           kind={kind}
+          media={kind === "human" ? media : "all"}
+          onMedia={setMedia}
           counts={{
             human: groups?.filter((g) => g.kind === "human").length ?? 0,
             anime: groups?.filter((g) => g.kind === "anime").length ?? 0,
@@ -82,7 +133,7 @@ const WORDS: Record<FaceKind, { title: string; one: string; intro: string; notTh
     title: "Personas",
     one: "persona",
     intro:
-      "Las caras de tus fotos, agrupadas por parecido. Ponle nombre a un grupo y las fotos nuevas de esa persona se sumarán solas.",
+      "Las caras de tus fotos y videos, agrupadas por parecido. Ponle nombre a un grupo y lo nuevo de esa persona se sumará solo.",
     notThis: "No es esta persona",
   },
   anime: {
@@ -97,19 +148,29 @@ const WORDS: Record<FaceKind, { title: string; one: string; intro: string; notTh
 function Overview({
   groups,
   kind,
+  media,
+  onMedia,
   counts,
   onKind,
   onOpen,
 }: {
   groups: PersonGroup[] | null;
   kind: FaceKind;
+  media: MediaFilter;
+  onMedia: (media: MediaFilter) => void;
   counts: Record<FaceKind, number>;
   onKind: (kind: FaceKind) => void;
   onOpen: (key: GroupKey) => void;
 }) {
   const [showHidden, setShowHidden] = useState(false);
   const [unnamedShown, setUnnamedShown] = useState(UNNAMED_STEP);
-  const visible = (groups ?? []).filter((g) => showHidden || !g.hidden);
+  const shown = (groups ?? []).filter((g) => showHidden || !g.hidden);
+  const visible = shown.filter((g) => hasMedia(g, media));
+  const mediaCounts: Record<MediaFilter, number> = {
+    all: shown.length,
+    photos: shown.filter((g) => g.photos > 0).length,
+    videos: shown.filter((g) => g.videos > 0).length,
+  };
   const named = visible.filter((g) => g.name !== null);
   const unnamed = visible.filter((g) => g.name === null);
   const hiddenCount = (groups ?? []).filter((g) => g.hidden).length;
@@ -143,6 +204,26 @@ function Overview({
       </header>
 
       <SearchCard />
+
+      {kind === "human" && shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <MediaTabs
+            value={media}
+            counts={mediaCounts}
+            onChange={(m) => {
+              onMedia(m);
+              setUnnamedShown(UNNAMED_STEP);
+            }}
+          />
+          <span className="text-xs text-dim">
+            {media === "all"
+              ? "Personas de fotos y videos"
+              : media === "photos"
+                ? "Solo personas que salen en alguna foto"
+                : "Solo personas que salen en algún video"}
+          </span>
+        </div>
+      )}
 
       {named.length > 0 && (
         <section className="flex flex-col gap-3">
@@ -182,7 +263,13 @@ function Overview({
         </section>
       )}
 
-      {groups !== null && visible.length === 0 && (
+      {groups !== null && shown.length > 0 && visible.length === 0 && (
+        <div className="card p-8 text-center text-muted">
+          {media === "videos" ? "Nadie sale en tus videos todavía." : "Nadie sale en tus fotos todavía."}
+        </div>
+      )}
+
+      {groups !== null && shown.length === 0 && (
         <div className="card flex flex-col items-center gap-2 p-8 text-center text-muted">
           <ScanFace size={28} strokeWidth={1.5} className="text-dim" />
           {kind === "human"
@@ -215,9 +302,7 @@ function PersonCard({ group, onOpen }: { group: PersonGroup; onOpen: (key: Group
       />
       <div className="flex min-w-0 flex-col px-0.5 pb-0.5">
         <span className={`truncate font-medium ${group.name ? "" : "text-muted"}`}>{group.name ?? "Sin nombre"}</span>
-        <span className="text-xs text-dim">
-          {formatCount(group.photos)} {group.photos === 1 ? "foto" : "fotos"}
-        </span>
+        <span className="text-xs text-dim">{mediaCount(group)}</span>
       </div>
     </button>
   );
@@ -227,7 +312,8 @@ const STEP_LABEL: Record<FacesProgress["step"], string> = {
   models: "Descargando modelos de reconocimiento (una sola vez)",
   loading: "Cargando modelos en la GPU",
   listing: "Listando fotos",
-  faces: "Buscando caras",
+  faces: "Buscando caras en fotos",
+  videos: "Buscando caras en videos",
   grouping: "Agrupando por persona",
 };
 
@@ -328,8 +414,9 @@ function SearchCard() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-dim">
         {lib && (
           <span>
-            {formatCount(lib.photos)} imágenes analizadas ({formatCount(lib.drawn)} dibujos) ·{" "}
-            {formatCount(lib.faces)} caras y {formatCount(lib.anime_faces)} de personajes ·{" "}
+            {formatCount(lib.photos)} imágenes ({formatCount(lib.drawn)} dibujos) y {formatCount(lib.videos)} videos
+            analizados · {formatCount(lib.faces)} caras ({formatCount(lib.video_faces)} en videos) y{" "}
+            {formatCount(lib.anime_faces)} de personajes ·{" "}
             {formatCount(lib.people)} personas y {formatCount(lib.characters)} personajes con nombre
           </span>
         )}
@@ -389,12 +476,16 @@ function FacesProgressView({ job }: { job: FacesJob }) {
 
 function PersonDetail({
   group,
+  media,
+  onMedia,
   named,
   onBack,
   onNavigate,
   onChanged,
 }: {
   group: PersonGroup;
+  media: MediaFilter;
+  onMedia: (media: MediaFilter) => void;
   named: PersonGroup[];
   onBack: () => void;
   onNavigate: (key: GroupKey) => void;
@@ -415,7 +506,7 @@ function PersonDetail({
 
   useEffect(() => {
     let stale = false;
-    api.personFaces(group.key, 0, FACES_PAGE).then(
+    api.personFaces(group.key, media, 0, FACES_PAGE).then(
       (page) => {
         if (stale) return;
         setFaces(page.faces);
@@ -427,10 +518,10 @@ function PersonDetail({
     return () => {
       stale = true;
     };
-  }, [group.key, version, group.faces, showToast]);
+  }, [group.key, media, version, group.faces, showToast]);
 
   const more = async () => {
-    const page = await api.personFaces(group.key, faces.length, FACES_PAGE);
+    const page = await api.personFaces(group.key, media, faces.length, FACES_PAGE);
     setFaces([...faces, ...page.faces]);
     setTotal(page.total);
   };
@@ -497,8 +588,8 @@ function PersonDetail({
             </button>
           </div>
           <span className="text-xs text-dim">
-            {formatCount(group.faces)} caras en {formatCount(group.photos)} {group.kind === "human" ? "fotos" : "imágenes"}
-            {group.name === null && ` · usar el nombre de un  que ya existe une los dos grupos`}
+            {formatCount(group.faces)} caras en {mediaCount(group)}
+            {group.name === null && ` · usar el nombre de un ${words.one} que ya existe une los dos grupos`}
           </span>
         </form>
         <div className="flex flex-wrap gap-2">
@@ -507,7 +598,7 @@ function PersonDetail({
               className="input h-9 w-auto"
               value=""
               disabled={busy}
-              aria-label={`Unir con otro `}
+              aria-label={`Unir con otro ${words.one}`}
               onChange={(e) => {
                 const into = Number(e.target.value);
                 if (into) void act(async () => {
@@ -542,9 +633,16 @@ function PersonDetail({
       </header>
 
       <div className="sticky top-0 z-10 -mx-2 flex min-h-12 flex-wrap items-center gap-2 bg-bg px-2 py-2">
+        {group.kind === "human" && group.photos > 0 && group.videos > 0 && (
+          <MediaTabs
+            value={media}
+            counts={{ all: group.photos + group.videos, photos: group.photos, videos: group.videos }}
+            onChange={onMedia}
+          />
+        )}
         {selected.size === 0 ? (
           <span className="text-xs text-dim">
-            Haz clic en las caras para seleccionarlas; doble clic para ver la foto.
+            Haz clic en las caras para seleccionarlas; doble clic para ver la foto o el video.
             {person !== null && " Las marcadas con ? se sumaron por parecido."}
           </span>
         ) : (
@@ -563,7 +661,7 @@ function PersonDetail({
                 className="input h-8 w-auto text-xs"
                 value=""
                 disabled={busy}
-                aria-label={`Mover a otro `}
+                aria-label={`Mover a otro ${words.one}`}
                 onChange={(e) => {
                   const to = Number(e.target.value);
                   if (to) void act(() => api.facesMove(ids, to));
@@ -602,7 +700,7 @@ function PersonDetail({
               key={f.id}
               onClick={() => toggle(f.id)}
               onDoubleClick={() => setPreview(f)}
-              title={f.path}
+              title={f.video_ms === null ? f.path : `${f.path} · ${formatClock(f.video_ms)}`}
               className={`group relative aspect-square cursor-pointer overflow-hidden rounded-lg border-2 bg-panel-2 ${
                 on ? "border-accent" : "border-transparent hover:border-line-2"
               }`}
@@ -623,9 +721,14 @@ function PersonDetail({
                   ?
                 </span>
               )}
+              {f.video_ms !== null && (
+                <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded bg-black/55 px-1 text-[10px] font-semibold text-white">
+                  <Film size={10} /> {formatClock(f.video_ms)}
+                </span>
+              )}
               <span
                 role="button"
-                aria-label="Ver foto"
+                aria-label={f.video_ms === null ? "Ver foto" : "Ver video"}
                 onClick={(e) => {
                   e.stopPropagation();
                   setPreview(f);
@@ -647,7 +750,12 @@ function PersonDetail({
       {preview && (
         <Modal
           title={fileName(preview.path)}
-          description={<span className="font-mono text-xs">{preview.path}</span>}
+          description={
+            <span className="font-mono text-xs">
+              {preview.path}
+              {preview.video_ms !== null && ` · ${formatClock(preview.video_ms)}`}
+            </span>
+          }
           width={960}
           onClose={() => setPreview(null)}
           footer={
@@ -662,7 +770,11 @@ function PersonDetail({
           }
         >
           <div className="h-[62vh]">
-            <Preview file={{ path: preview.path, size: 0, mtime: 0, kind: "image" }} />
+            <Preview
+              key={preview.id}
+              file={{ path: preview.path, size: 0, mtime: 0, kind: preview.video_ms === null ? "image" : "video" }}
+              startMs={preview.video_ms ?? undefined}
+            />
           </div>
         </Modal>
       )}
