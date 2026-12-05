@@ -18,6 +18,7 @@ use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyl
 use serde::Serialize;
 
 mod faces;
+mod nas;
 mod search;
 mod style;
 
@@ -50,6 +51,8 @@ enum Command {
     Estilo(style::StyleArgs),
     /// Prepara la búsqueda por contenido de una carpeta y busca por texto.
     Buscar(search::SearchArgs),
+    /// Empareja con el servidor del NAS, sube la biblioteca y lo prueba.
+    Nas(nas::NasArgs),
 }
 
 #[derive(Args)]
@@ -156,6 +159,7 @@ fn main() -> Result<()> {
         Command::Faces(args) => faces::run(args),
         Command::Estilo(args) => style::run(args),
         Command::Buscar(args) => search::run(args),
+        Command::Nas(args) => nas::run(args),
     }
 }
 

@@ -102,7 +102,7 @@ impl MediaFilter {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersonGroup {
     pub key: GroupKey,
     pub kind: FaceKind,
@@ -118,7 +118,7 @@ pub struct PersonGroup {
     pub hidden: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FaceRef {
     pub id: i64,
     pub path: PathBuf,
@@ -129,13 +129,13 @@ pub struct FaceRef {
     pub video_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FacePage {
     pub total: usize,
     pub faces: Vec<FaceRef>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LibraryStats {
     /// Photos analysed.
     pub photos: usize,
@@ -156,7 +156,7 @@ pub struct LibraryStats {
     pub characters: usize,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClusterStats {
     pub faces: usize,
     pub clusters: usize,

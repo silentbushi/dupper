@@ -213,6 +213,31 @@ pub fn download_search(
     locate_search(dir).ok_or_else(|| io::Error::other("los modelos descargados están incompletos"))
 }
 
+/// Text half of the search models (encoder and tokenizer): all a server needs to
+/// turn queries into vectors, without the image encoder.
+#[derive(Debug, Clone)]
+pub struct TextModelFiles {
+    pub text: PathBuf,
+    pub tokenizer: PathBuf,
+}
+
+pub fn locate_text(dir: &Path) -> Option<TextModelFiles> {
+    [&SEARCH_TEXT, &SEARCH_TOKENIZER]
+        .iter()
+        .all(|m| present(dir, m))
+        .then(|| TextModelFiles {
+            text: dir.join(SEARCH_TEXT.name),
+            tokenizer: dir.join(SEARCH_TOKENIZER.name),
+        })
+}
+
+/// Downloads the text encoder and tokenizer into `dir` if missing.
+pub fn download_text(dir: &Path, cancel: &AtomicBool) -> io::Result<TextModelFiles> {
+    fs::create_dir_all(dir)?;
+    fetch_missing(dir, &[&SEARCH_TEXT, &SEARCH_TOKENIZER], cancel, &mut |_| {})?;
+    locate_text(dir).ok_or_else(|| io::Error::other("los modelos descargados están incompletos"))
+}
+
 /// Downloads each model of `models` with its own URL that isn't in `dir` yet.
 fn fetch_missing(dir: &Path, models: &[&Model], cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> io::Result<()> {
     for m in models.iter().filter(|m| !present(dir, m)) {

@@ -5,6 +5,8 @@
 //! The image encoder runs on the GPU when it can; the text encoder (quantized,
 //! one short query at a time) always on the CPU.
 
+use std::path::PathBuf;
+
 use image::RgbImage;
 use image::imageops::{self, FilterType};
 use ort::environment::Environment;
@@ -94,6 +96,16 @@ pub struct TextEncoder {
 
 impl TextEncoder {
     pub fn load(models: &SearchModelFiles) -> Result<Self, Error> {
+        Self::load_files(&models.text, &models.tokenizer)
+    }
+
+    /// From the encoder and tokenizer files alone (a server needs nothing else).
+    pub fn load_files(text_model: &std::path::Path, tokenizer: &std::path::Path) -> Result<Self, Error> {
+        let models = SearchModelFiles {
+            vision: PathBuf::new(),
+            text: text_model.to_path_buf(),
+            tokenizer: tokenizer.to_path_buf(),
+        };
         let env = runtime::environment()?;
         let tokenizer = Tokenizer::from_file(&models.tokenizer).map_err(err)?;
         let id = |t: &str| tokenizer.token_to_id(t).ok_or_else(|| format!("el tokenizador no tiene {t}"));

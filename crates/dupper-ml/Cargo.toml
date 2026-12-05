@@ -12,10 +12,20 @@ dupper-search = { path = "../dupper-search" }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 # DirectML runs on any DirectX 12 GPU (the RTX 5090 included) without installing
 # CUDA or cuDNN; ONNX Runtime falls back to the CPU if it can't start.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-native", "api-31", "directml"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31"] }
 rayon = "1.12.0"
 sha2 = "0.11.2"
 # SigLIP 2's Gemma tokenizer, from its tokenizer.json (pure Rust regex: no C build).
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 ureq = "3.5.2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+# Windows: ONNX Runtime linked in, with DirectML for the GPU.
+[target.'cfg(windows)'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["download-binaries", "copy-dylibs", "tls-native", "directml"] }
+
+# Elsewhere (the NAS server): Microsoft's official build loaded at run time
+# (ORT_DYLIB_PATH). The prebuilt one that ort links needs AVX, which the NAS's
+# Celeron J4125 lacks ("Illegal instruction").
+[target.'cfg(not(windows))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }

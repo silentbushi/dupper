@@ -5,7 +5,6 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use ort::environment::Environment;
-use ort::ep;
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
 
@@ -25,17 +24,28 @@ pub(crate) fn environment() -> Result<Environment, String> {
 
 /// A session for the model at `path`, with `fixed` symbolic dimensions set (DirectML
 /// compiles each graph once for a single shape).
+/// Off Windows `gpu` is ignored: there's no DirectML.
 pub(crate) fn session(env: &Environment, path: &Path, gpu: bool, fixed: &[(&str, usize)]) -> ort::Result<Session> {
     let mut builder = Session::builder(env)?.with_optimization_level(GraphOptimizationLevel::All)?;
     for (dim, size) in fixed {
         builder = builder.with_dimension_override(*dim, *size as i64)?;
     }
-    if gpu {
+    #[cfg(windows)]
+    let gpu_session = gpu;
+    #[cfg(not(windows))]
+    let gpu_session = {
+        let _ = gpu;
+        false
+    };
+    if gpu_session {
         // DirectML supports neither memory patterns nor parallel execution.
-        builder = builder
-            .with_memory_pattern(false)?
-            .with_parallel_execution(false)?
-            .with_execution_providers([ep::DirectML::default().build().error_on_failure()])?;
+        #[cfg(windows)]
+        {
+            builder = builder
+                .with_memory_pattern(false)?
+                .with_parallel_execution(false)?
+                .with_execution_providers([ort::ep::DirectML::default().build().error_on_failure()])?;
+        }
     } else {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         builder = builder.with_intra_threads(threads)?;

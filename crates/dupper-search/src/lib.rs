@@ -28,7 +28,7 @@ pub enum Media {
     Videos,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hit {
     /// The photo, or the frame of the video that matched best.
     pub item: i64,
@@ -38,7 +38,7 @@ pub struct Hit {
     pub score: f32,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SearchStats {
     pub photos: usize,
     pub videos: usize,

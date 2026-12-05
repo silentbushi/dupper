@@ -7,9 +7,9 @@ use dupper_core::{
     CachedHashes, Error, FileEntry, HashCache, MediaKind, ProgressEvent, ScanError, Stage,
 };
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchKind {
     /// Byte-identical files: any copy can go without losing anything.
@@ -19,7 +19,7 @@ pub enum MatchKind {
 }
 
 /// A set of files with the same content.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DupGroup {
     /// BLAKE3 hex for exact groups; a derived identifier for similar ones.
     pub id: String,

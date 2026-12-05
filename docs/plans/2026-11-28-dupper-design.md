@@ -250,6 +250,14 @@ Desde la fase 0, CI compila los crates portables también para `aarch64-linux-an
 - Integración `ort` + CUDA en Windows (versiones de CUDA/cuDNN) → fijar versiones; plan B sidecar Python.
 - Falsos positivos en casi-duplicados → nunca auto-borrar casi-duplicados sin revisión; auto-borrado solo para exactos por defecto.
 
+## 10b. Pendientes (para después)
+
+Guardados el 2026-12-05, al cerrar la fase 6:
+
+- **CI**: no existe aún. El plan pedía compilar los crates portables (`dupper-core`, `dupper-faces`, `dupper-search`…) también para `aarch64-linux-android` y correr pruebas y clippy en cada push.
+- **Personajes**: 2 grupos siguen mezclados (29 % y 15 % de pares sin relación); hoy se arreglan a mano con "No es este personaje".
+- **Pausar tareas largas**: escaneo, caras e índice solo se pueden cancelar (lo hecho se conserva), no pausar.
+- Otros vistos de pasada: agrupar personajes tarda 28–43 s (32 k huellas de 768-d); CCIP sin medir con caricaturas occidentales; las carpetas `*.trickplay` de Jellyfin se indexan como fotos.
 ## 11. Prompt para Claude Design
 
 > Diseña una aplicación de escritorio para Windows llamada **Dupper**, para encontrar y eliminar fotos y videos duplicados en carpetas locales y NAS, renombrar archivos y reconocer caras. Estilo: moderno, sobrio, tipo herramienta profesional (inspiración: Linear, Raycast, Lightroom), **tema oscuro por defecto** con tema claro, un color de acento (verde azulado / teal) y rojo solo para acciones destructivas. Tipografía Inter, esquinas redondeadas 8px, densidad media.

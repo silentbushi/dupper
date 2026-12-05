@@ -1,0 +1,24 @@
+[package]
+name = "dupper-server"
+description = "Library server for the NAS: faces, search and quarantine over HTTPS for the desktop and the phone"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+axum = "0.8"
+axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
+dupper-core = { path = "../dupper-core" }
+dupper-faces = { path = "../dupper-faces" }
+dupper-media = { path = "../dupper-media" }
+dupper-ml = { path = "../dupper-ml" }
+dupper-remote = { path = "../dupper-remote" }
+dupper-search = { path = "../dupper-search" }
+futures-lite = "2"
+getrandom = "0.3"
+rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal"] }
+tokio-util = { version = "0.7", features = ["io"] }
