@@ -291,10 +291,50 @@ export interface FacesProgress {
   total: number;
 }
 
+// Search by content (src-tauri/src/search_job.rs, crates/dupper-search).
+
+export interface SearchHit {
+  /** The photo, or the frame of the video that matched best. */
+  item: number;
+  path: string;
+  /** Set for videos: when the matching frame shows, in milliseconds. */
+  video_ms: number | null;
+  /** Only meaningful to compare hits of the same search. */
+  score: number;
+}
+
+export interface SearchSummary {
+  root: string;
+  images: number;
+  videos: number;
+  analyzed: number;
+  cache_hits: number;
+  errors: number;
+  first_error: string | null;
+  elapsed_ms: number;
+}
+
+export interface SearchStatus {
+  models: boolean;
+  provider: string | null;
+  busy: boolean;
+  ffmpeg: boolean;
+  index: { photos: number; videos: number };
+  summary: SearchSummary | null;
+}
+
+export interface SearchProgress {
+  step: "models" | "loading" | "listing" | "indexing";
+  /** Bytes while downloading models, files while indexing. */
+  done: number;
+  /** 0 when unknown. */
+  total: number;
+}
+
 // Settings (src-tauri/src/settings.rs).
 
 /** What Dupper keeps in its data folder. */
-export type StorageKind = "cache" | "thumbs" | "faces" | "models" | "journal";
+export type StorageKind = "cache" | "thumbs" | "faces" | "search" | "models" | "journal";
 
 export interface StorageInfo {
   data_dir: string;
@@ -326,7 +366,7 @@ export const api = {
   autoSelect: (rules: Rule[]) => invoke<string[]>("auto_select", { rules }),
   keepers: (rules: Rule[]) => invoke<string[]>("keepers", { rules }),
   /** Path of a cached JPEG preview (HEIC, RAW, HEVC video…). */
-  thumbnail: (path: string) => invoke<string>("thumbnail", { path }),
+  thumbnail: (path: string, ms?: number) => invoke<string>("thumbnail", { path, ms }),
   quarantine: (paths: string[]) => invoke<OpOutcome>("quarantine", { paths }),
   listOperations: () => invoke<Operation[]>("list_operations"),
   undoOperation: (id: number) => invoke<OpOutcome>("undo_operation", { id }),
@@ -352,6 +392,13 @@ export const api = {
   personForget: (person: number) => invoke<void>("person_forget", { person }),
   facesMove: (faces: number[], person: number) => invoke<void>("faces_move", { faces, person }),
   facesRemove: (faces: number[]) => invoke<void>("faces_remove", { faces }),
+  searchStatus: () => invoke<SearchStatus>("search_status"),
+  searchIndex: (root: string) => invoke<void>("search_index", { root }),
+  searchCancel: () => invoke<void>("search_cancel"),
+  searchText: (query: string, media: MediaFilter, skip: number, limit: number) =>
+    invoke<SearchHit[]>("search_text", { query, media, skip, limit }),
+  searchSimilar: (item: number, media: MediaFilter, skip: number, limit: number) =>
+    invoke<SearchHit[]>("search_similar", { item, media, skip, limit }),
   storageInfo: () => invoke<StorageInfo>("storage_info"),
   clearStorage: (kind: StorageKind) => invoke<void>("clear_storage", { kind }),
   /** Quarantines older than `days`; with `purge` their files are deleted for good. */

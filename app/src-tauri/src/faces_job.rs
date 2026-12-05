@@ -67,6 +67,7 @@ struct Failed {
 /// `faces-failed`.
 pub fn spawn(app: AppHandle, root: PathBuf, videos: bool) {
     std::thread::spawn(move || {
+        dupper_core::storage::background_thread();
         let state = app.state::<AppState>();
         match run(&app, &state, root, videos) {
             Ok(summary) => {
@@ -87,12 +88,18 @@ pub fn spawn(app: AppHandle, root: PathBuf, videos: bool) {
     });
 }
 
-fn run(app: &AppHandle, state: &AppState, root: PathBuf, search_videos: bool) -> dupper_core::Result<FacesSummary> {
+fn run(
+    app: &AppHandle,
+    state: &AppState,
+    root: PathBuf,
+    search_videos: bool,
+) -> dupper_core::Result<FacesSummary> {
     let started = Instant::now();
     let cancel = Arc::clone(&state.faces_cancel);
     let emitter = Throttle::new(app.clone(), "faces-progress");
 
-    let dir = models::default_dir().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+    let dir =
+        models::default_dir().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
     let models = match models::locate(&dir) {
         Some(m) => m,
         None => {
@@ -128,10 +135,12 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf, search_videos: bool) ->
     .files;
 
     let pool = rayon::ThreadPoolBuilder::new()
+        .start_handler(|_| dupper_core::storage::background_thread())
         .num_threads(storage::default_io_threads(&root))
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))?;
-    let path = FaceStore::default_path().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+    let path = FaceStore::default_path()
+        .ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
     let mut store = FaceStore::open(&path)?;
     let done = AtomicU64::new(0);
     let total = AtomicU64::new(0);
@@ -162,6 +171,7 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf, search_videos: bool) ->
     let videos = match state.ffmpeg.as_ref().filter(|_| search_videos) {
         Some(ff) => {
             let video_pool = rayon::ThreadPoolBuilder::new()
+                .start_handler(|_| dupper_core::storage::background_thread())
                 .num_threads(storage::default_video_threads(&root).min(VIDEO_THREADS))
                 .build()
                 .map_err(|e| Error::Invalid(e.to_string()))?;
@@ -204,7 +214,11 @@ fn run(app: &AppHandle, state: &AppState, root: PathBuf, search_videos: bool) ->
         videos_searched: videos.is_some(),
         errors: errors.len(),
         first_error: errors.first().map(|e| {
-            let path = e.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+            let path = e
+                .path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
             format!("{path}: {}", e.message)
         }),
         clusters: clusters.clusters,

@@ -1,0 +1,28 @@
+Dupper — software de terceros
+=============================
+
+Incluido en el instalador
+-------------------------
+
+FFmpeg 8.0 (ffmpeg.exe, ffprobe.exe) — compilación "essentials" de Gyan Doshi
+  Licencia: GNU GPL v3 (ver FFMPEG-LICENSE.txt). Código fuente: https://ffmpeg.org
+  Compilación: https://github.com/GyanD/codexffmpeg/releases/tag/8.0
+  Dupper lo ejecuta como programa aparte para leer videos y fotos HEIC.
+
+DirectML (DirectML.dll) — Microsoft
+  Redistribuible bajo la licencia de DirectML de Microsoft:
+  https://www.nuget.org/packages/Microsoft.AI.DirectML
+
+ONNX Runtime — Microsoft. Licencia MIT. https://github.com/microsoft/onnxruntime
+
+Modelos descargados la primera vez que se usan (no van en el instalador)
+------------------------------------------------------------------------
+
+InsightFace buffalo_l (detección y reconocimiento de caras)
+  Solo para uso no comercial o de investigación. https://github.com/deepinsight/insightface
+
+deepghs: anime_real_cls y ccip (openrail), anime_face_detection (MIT)
+  https://huggingface.co/deepghs
+
+Google SigLIP 2 base (búsqueda por contenido). Licencia Apache 2.0.
+  https://huggingface.co/google/siglip2-base-patch16-224

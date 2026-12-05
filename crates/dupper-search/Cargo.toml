@@ -1,0 +1,15 @@
+[package]
+name = "dupper-search"
+description = "Portable search index: image vectors by file, ranked against a query vector (no ML runtime)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dupper-core = { path = "../dupper-core" }
+rayon = "1.12.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+

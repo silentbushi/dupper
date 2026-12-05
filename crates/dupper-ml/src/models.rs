@@ -6,6 +6,9 @@
 //! - deepghs (drawn images), pinned to exact revisions on Hugging Face: the anime vs.
 //!   photo classifier and CCIP character embedder (openrail), and the anime face
 //!   detector (MIT).
+//! - Google SigLIP 2 base (search by content, Apache 2.0), the ONNX export pinned on
+//!   Hugging Face: image encoder, quantized text encoder and tokenizer. Downloaded
+//!   only when search is first used.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
@@ -70,6 +73,41 @@ const CHARACTER: Model = Model {
 };
 
 const ALL: [&Model; 5] = [&DETECTOR, &RECOGNIZER, &STYLE, &ANIME_DETECTOR, &CHARACTER];
+
+
+const SEARCH_VISION: Model = Model {
+    name: "siglip2_vision.onnx",
+    bytes: 371_807_752,
+    sha256: "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad",
+    source: Source::Url(
+        "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/onnx/vision_model.onnx",
+    ),
+};
+const SEARCH_TEXT: Model = Model {
+    name: "siglip2_text.onnx",
+    bytes: 283_438_275,
+    sha256: "3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400",
+    source: Source::Url(
+        "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/onnx/text_model_quantized.onnx",
+    ),
+};
+const SEARCH_TOKENIZER: Model = Model {
+    name: "siglip2_tokenizer.json",
+    bytes: 34_363_039,
+    sha256: "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+    source: Source::Url(
+        "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/tokenizer.json",
+    ),
+};
+const SEARCH: [&Model; 3] = [&SEARCH_VISION, &SEARCH_TEXT, &SEARCH_TOKENIZER];
+
+/// The search models: SigLIP 2 image and text encoders and its tokenizer.
+#[derive(Debug, Clone)]
+pub struct SearchModelFiles {
+    pub vision: PathBuf,
+    pub text: PathBuf,
+    pub tokenizer: PathBuf,
+}
 
 #[derive(Debug, Clone)]
 pub struct ModelFiles {
@@ -138,14 +176,49 @@ pub fn download(
         let _ = fs::remove_file(&part);
         result?;
     }
-    for m in ALL.iter().filter(|m| !present(dir, m)) {
+    fetch_missing(dir, &ALL, cancel, &mut |n| {
+        done += n;
+        progress(done, total)
+    })?;
+    locate(dir).ok_or_else(|| io::Error::other("los modelos descargados están incompletos"))
+}
+
+/// The search models in `dir`, if all were downloaded completely.
+pub fn locate_search(dir: &Path) -> Option<SearchModelFiles> {
+    SEARCH.iter().all(|m| present(dir, m)).then(|| SearchModelFiles {
+        vision: dir.join(SEARCH_VISION.name),
+        text: dir.join(SEARCH_TEXT.name),
+        tokenizer: dir.join(SEARCH_TOKENIZER.name),
+    })
+}
+
+/// Bytes of search models still to download into `dir`.
+pub fn search_download_size(dir: &Path) -> u64 {
+    SEARCH.iter().filter(|m| !present(dir, m)).map(|m| m.bytes).sum()
+}
+
+/// Downloads whatever search models are missing from `dir`.
+pub fn download_search(
+    dir: &Path,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(u64, u64),
+) -> io::Result<SearchModelFiles> {
+    fs::create_dir_all(dir)?;
+    let total = search_download_size(dir);
+    let mut done = 0u64;
+    fetch_missing(dir, &SEARCH, cancel, &mut |n| {
+        done += n;
+        progress(done, total)
+    })?;
+    locate_search(dir).ok_or_else(|| io::Error::other("los modelos descargados están incompletos"))
+}
+
+/// Downloads each model of `models` with its own URL that isn't in `dir` yet.
+fn fetch_missing(dir: &Path, models: &[&Model], cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> io::Result<()> {
+    for m in models.iter().filter(|m| !present(dir, m)) {
         let Source::Url(url) = m.source else { continue };
         let tmp = dir.join(format!("{}.tmp", m.name));
-        let result = fetch(url, &tmp, Some(m), cancel, &mut |n| {
-            done += n;
-            progress(done, total)
-        });
-        match result {
+        match fetch(url, &tmp, Some(m), cancel, progress) {
             Ok(()) => fs::rename(&tmp, dir.join(m.name))?,
             Err(e) => {
                 let _ = fs::remove_file(&tmp);
@@ -153,7 +226,7 @@ pub fn download(
             }
         }
     }
-    locate(dir).ok_or_else(|| io::Error::other("los modelos descargados están incompletos"))
+    Ok(())
 }
 
 /// Streams `url` into `to`, checking the SHA-256 of `model` if given.

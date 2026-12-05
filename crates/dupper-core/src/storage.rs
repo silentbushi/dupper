@@ -25,6 +25,21 @@ pub fn default_io_threads(path: &Path) -> usize {
     }
 }
 
+/// Lowers the calling thread's priority, so long analyses give way to whatever the
+/// user is doing (a game included) instead of competing with it for the CPU.
+pub fn background_thread() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        // SAFETY: the pseudo-handle of the current thread is always valid.
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        }
+    }
+}
+
 /// Whether `path` lives on a network share: a UNC path or a mapped network drive.
 pub fn is_network_path(path: &Path) -> bool {
     match path.components().next() {

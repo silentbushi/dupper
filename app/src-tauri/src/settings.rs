@@ -23,6 +23,8 @@ pub enum StorageKind {
     Thumbs,
     /// Faces, people and their names.
     Faces,
+    /// Vectors for search by content: rebuilt by preparing a folder again.
+    Search,
     /// Recognition models: downloaded again by the next face search.
     Models,
     /// Undo history: never emptied from here.
@@ -63,6 +65,7 @@ fn paths_of(kind: StorageKind, dir: &Path) -> Vec<PathBuf> {
     match kind {
         StorageKind::Cache => db_files(&dir.join("cache.db")).to_vec(),
         StorageKind::Faces => db_files(&dir.join("faces.db")).to_vec(),
+        StorageKind::Search => db_files(&dir.join("search.db")).to_vec(),
         StorageKind::Journal => db_files(&dir.join("journal.db")).to_vec(),
         StorageKind::Thumbs => vec![dir.join("thumbs")],
         StorageKind::Models => vec![dir.join("models")],
@@ -87,6 +90,7 @@ pub async fn storage_info(app: AppHandle) -> CmdResult<StorageInfo> {
             StorageKind::Cache,
             StorageKind::Thumbs,
             StorageKind::Faces,
+            StorageKind::Search,
             StorageKind::Models,
             StorageKind::Journal,
         ]
@@ -143,10 +147,20 @@ pub async fn clear_storage(app: AppHandle, kind: StorageKind) -> CmdResult<()> {
                 *state.faces_db.lock().unwrap() = None;
                 *state.faces_summary.lock().unwrap() = None;
             }
+            StorageKind::Search => {
+                busy(&state.search_busy, "la preparación de la búsqueda")?;
+                *state.search_db.lock().unwrap() = None;
+                *state.search_summary.lock().unwrap() = None;
+            }
             StorageKind::Models => {
                 busy(&state.faces_busy, "la búsqueda de caras")?;
+                busy(&state.search_busy, "la preparación de la búsqueda")?;
+                // Loaded models keep their files open.
                 *state.faces_engine.lock().unwrap() = None;
                 *state.faces_provider.lock().unwrap() = None;
+                *state.search_encoder.lock().unwrap() = None;
+                *state.search_text.lock().unwrap() = None;
+                *state.search_provider.lock().unwrap() = None;
             }
         }
         for path in paths_of(kind, &dir) {
@@ -173,7 +187,11 @@ pub struct ExpiredQuarantine {
 /// Quarantines older than `days`: with `purge`, deletes their files for good;
 /// otherwise just reports what would go.
 #[tauri::command]
-pub async fn quarantine_expired(app: AppHandle, days: u32, purge: bool) -> CmdResult<ExpiredQuarantine> {
+pub async fn quarantine_expired(
+    app: AppHandle,
+    days: u32,
+    purge: bool,
+) -> CmdResult<ExpiredQuarantine> {
     blocking(app, move |state| {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)

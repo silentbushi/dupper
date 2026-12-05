@@ -25,13 +25,20 @@ pub fn default_dir() -> Option<PathBuf> {
 
 /// Path of a JPEG preview of `path`, generating it into `dir` the first time.
 pub fn thumbnail(path: &Path, ff: Option<&Ffmpeg>, dir: &Path) -> io::Result<PathBuf> {
+    thumbnail_at(path, ff, dir, None)
+}
+
+/// Like [`thumbnail`]; for a video, the frame at `at_ms` when given (instead of
+/// one at 10 % of its length).
+pub fn thumbnail_at(path: &Path, ff: Option<&Ffmpeg>, dir: &Path, at_ms: Option<u64>) -> io::Result<PathBuf> {
     let meta = fs::metadata(path)?;
     let mtime = meta
         .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
-    let key = blake3::hash(format!("{}|{}|{mtime}", path.display(), meta.len()).as_bytes());
+    let at = at_ms.map_or_else(String::new, |ms| format!("|{ms}"));
+    let key = blake3::hash(format!("{}|{}|{mtime}{at}", path.display(), meta.len()).as_bytes());
     let out = dir.join(format!("{}.jpg", &key.to_hex()[..32]));
     if out.is_file() {
         return Ok(out);
@@ -40,7 +47,7 @@ pub fn thumbnail(path: &Path, ff: Option<&Ffmpeg>, dir: &Path) -> io::Result<Pat
     // Write to a temporary name first so a half-written file is never served.
     let tmp = out.with_extension("tmp");
     match MediaKind::from_path(path) {
-        Some(MediaKind::Video) => video_frame(path, ff, &tmp)?,
+        Some(MediaKind::Video) => video_frame(path, ff, at_ms, &tmp)?,
         _ => {
             let image = decode(path, ff)?.image.thumbnail(THUMB_SIZE, THUMB_SIZE);
             image
@@ -53,10 +60,13 @@ pub fn thumbnail(path: &Path, ff: Option<&Ffmpeg>, dir: &Path) -> io::Result<Pat
     Ok(out)
 }
 
-/// A frame at 10 % of the video, so intros and fade-ins are skipped.
-fn video_frame(path: &Path, ff: Option<&Ffmpeg>, out: &Path) -> io::Result<()> {
+/// The frame at `at_ms`, or at 10 % of the video so intros and fade-ins are skipped.
+fn video_frame(path: &Path, ff: Option<&Ffmpeg>, at_ms: Option<u64>, out: &Path) -> io::Result<()> {
     let ff = ff.ok_or_else(|| io::Error::other("se necesita FFmpeg para la vista previa"))?;
-    let at = probe(ff, path).map_or(0.0, |m| m.duration_ms as f64 / 1000.0 * 0.1);
+    let at = match at_ms {
+        Some(ms) => ms as f64 / 1000.0,
+        None => probe(ff, path).map_or(0.0, |m| m.duration_ms as f64 / 1000.0 * 0.1),
+    };
     let mut args: Vec<OsString> = vec![
         "-v".into(),
         "error".into(),

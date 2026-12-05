@@ -14,6 +14,8 @@ pub enum Stage {
     Faces,
     /// Faces of people in videos.
     VideoFaces,
+    /// Image vectors for search by content.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy)]

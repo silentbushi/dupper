@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Modal } from "../components/Modal";
+import { MediaTabs } from "../components/MediaTabs";
 import { Preview } from "../components/Preview";
 import {
   api,
@@ -38,40 +39,9 @@ const UNNAMED_STEP = 48;
 
 const sameKey = (a: GroupKey, b: GroupKey) => a.kind === b.kind && a.id === b.id;
 
-const MEDIA_LABEL: Record<MediaFilter, string> = { all: "Todo", photos: "Imágenes", videos: "Videos" };
-
 /** Whether a group has faces from the chosen media. */
 const hasMedia = (g: PersonGroup, media: MediaFilter) =>
   media === "all" || (media === "photos" ? g.photos > 0 : g.videos > 0);
-
-/** Todo / Imágenes / Videos, with how many items each option shows. */
-function MediaTabs({
-  value,
-  counts,
-  onChange,
-}: {
-  value: MediaFilter;
-  counts: Record<MediaFilter, number>;
-  onChange: (media: MediaFilter) => void;
-}) {
-  return (
-    <div role="tablist" aria-label="Filtrar por tipo de archivo" className="flex rounded-lg border border-line-2 bg-control p-0.5">
-      {(["all", "photos", "videos"] as const).map((m) => (
-        <button
-          key={m}
-          role="tab"
-          aria-selected={value === m}
-          onClick={() => onChange(m)}
-          className={`h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-            value === m ? "bg-accent-soft text-fg" : "text-muted hover:text-fg"
-          }`}
-        >
-          {MEDIA_LABEL[m]} <span className="ml-0.5 text-dim">{formatCount(counts[m])}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** "12 fotos · 3 videos" (drawn characters come from images only). */
 function mediaCount(g: PersonGroup): string {

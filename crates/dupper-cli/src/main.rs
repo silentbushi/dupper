@@ -18,6 +18,7 @@ use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyl
 use serde::Serialize;
 
 mod faces;
+mod search;
 mod style;
 
 /// Bumped whenever the JSON report layout changes incompatibly.
@@ -47,6 +48,8 @@ enum Command {
     Faces(faces::FacesArgs),
     /// Mide en una muestra cuánto es dibujo/anime y cuántas caras de anime hay.
     Estilo(style::StyleArgs),
+    /// Prepara la búsqueda por contenido de una carpeta y busca por texto.
+    Buscar(search::SearchArgs),
 }
 
 #[derive(Args)]
@@ -152,6 +155,7 @@ fn main() -> Result<()> {
         Command::Rename(args) => run_rename(args),
         Command::Faces(args) => faces::run(args),
         Command::Estilo(args) => style::run(args),
+        Command::Buscar(args) => search::run(args),
     }
 }
 
@@ -451,6 +455,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
         Stage::Metadata => "Metadatos",
         Stage::Faces => "Caras",
         Stage::VideoFaces => "Caras en videos",
+        Stage::Search => "Índice de búsqueda",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(

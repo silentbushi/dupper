@@ -89,6 +89,7 @@ struct Failed {
 /// previews. Emits `rename-progress`, then `rename-ready` or `rename-failed`.
 pub fn spawn_prepare(app: AppHandle, root: PathBuf, opts: ScanOptions) {
     std::thread::spawn(move || {
+        dupper_core::storage::background_thread();
         let state = app.state::<AppState>();
         match prepare(&app, &state, root, opts) {
             Ok(session) => {
@@ -272,6 +273,7 @@ struct Applied<'a> {
 /// `rename-failed`.
 pub fn spawn_apply(app: AppHandle, root: PathBuf, plan: Plan) {
     std::thread::spawn(move || {
+        dupper_core::storage::background_thread();
         let state = app.state::<AppState>();
         let moves = plan.moves();
         let total = moves.len() as u64;
@@ -313,6 +315,7 @@ pub fn spawn_apply(app: AppHandle, root: PathBuf, plan: Plan) {
 
 fn build_pool(root: &Path) -> dupper_core::Result<rayon::ThreadPool> {
     rayon::ThreadPoolBuilder::new()
+        .start_handler(|_| dupper_core::storage::background_thread())
         .num_threads(storage::default_io_threads(root))
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))

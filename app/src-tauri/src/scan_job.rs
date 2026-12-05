@@ -89,7 +89,7 @@ impl From<Stage> for StageName {
             Stage::VideoFingerprint => Self::VideoFingerprint,
             Stage::ImageFingerprint => Self::ImageFingerprint,
             Stage::Metadata => Self::Metadata,
-            Stage::Faces | Stage::VideoFaces => Self::Faces,
+            Stage::Faces | Stage::VideoFaces | Stage::Search => Self::Faces,
         }
     }
 }
@@ -118,6 +118,7 @@ pub struct ScanRequest {
 
 pub fn spawn(app: AppHandle, request: ScanRequest) {
     std::thread::spawn(move || {
+        dupper_core::storage::background_thread();
         let state = app.state::<AppState>();
         match run(&app, &state, request) {
             Ok(session) => {
@@ -252,6 +253,7 @@ fn run(app: &AppHandle, state: &AppState, request: ScanRequest) -> dupper_core::
 
 fn build_pool(threads: usize) -> dupper_core::Result<rayon::ThreadPool> {
     rayon::ThreadPoolBuilder::new()
+        .start_handler(|_| dupper_core::storage::background_thread())
         .num_threads(threads)
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))

@@ -37,12 +37,20 @@ const STORAGE: Record<StorageKind, { title: string; text: string; action?: { lab
       confirm: "Se pierden todas las caras y los nombres que pusiste. Tus fotos no se tocan; tendrás que volver a buscar caras.",
     },
   },
-  models: {
-    title: "Modelos de reconocimiento",
-    text: "Se descargan una sola vez para buscar caras.",
+  search: {
+    title: "Índice de búsqueda",
+    text: "Lo que permite buscar fotos y videos por lo que muestran.",
     action: {
       label: "Borrar",
-      confirm: "La próxima búsqueda de caras los volverá a descargar (≈ 490 MB). Las caras y los nombres se conservan.",
+      confirm: "Para volver a buscar por contenido tendrás que preparar de nuevo tus carpetas. Tus fotos no se tocan.",
+    },
+  },
+  models: {
+    title: "Modelos",
+    text: "Se descargan una sola vez: caras (≈ 490 MB) y búsqueda por contenido (≈ 690 MB).",
+    action: {
+      label: "Borrar",
+      confirm: "Se volverán a descargar la próxima vez que busques caras o prepares una carpeta para buscar. Las caras, los nombres y el índice se conservan.",
     },
   },
   journal: {
@@ -130,6 +138,7 @@ export function Settings() {
     const action = async () => {
       await api.clearStorage(kind);
       if (kind === "faces" || kind === "models") facesChanged();
+      if (kind === "search" || kind === "models") useStore.getState().searchChanged();
       showToast({ kind: "ok", text: `${info.title}: listo.` });
     };
     if (info.action?.confirm) {

@@ -11,8 +11,11 @@ use tauri::{AppHandle, Manager, State};
 use crate::AppState;
 use crate::faces_job::{self, FacesSummary};
 use crate::rename_job::{self, Filter, Preview, RenameSummary};
-use dupper_faces::{FacePage, GroupKey, LibraryStats, MediaFilter, PersonGroup};
 use crate::scan_job::{self, Summary};
+use crate::search_job::{self, SearchSummary};
+use dupper_ml::TextEncoder;
+use dupper_search::{Hit, Media, SearchStats};
+use dupper_faces::{FacePage, GroupKey, LibraryStats, MediaFilter, PersonGroup};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -88,11 +91,15 @@ pub fn start_scan(
 /// A cached JPEG preview for files the webview can't show (HEIC, RAW, HEVC video).
 /// Async so slow decodes over the network don't block other commands.
 #[tauri::command]
-pub async fn thumbnail(state: State<'_, AppState>, path: PathBuf) -> CmdResult<PathBuf> {
+pub async fn thumbnail(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    ms: Option<u64>,
+) -> CmdResult<PathBuf> {
     let dir = state.thumbs_dir.clone();
     let ff = state.ffmpeg.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        dupper_media::thumbs::thumbnail(&path, ff.as_ref(), &dir)
+        dupper_media::thumbs::thumbnail_at(&path, ff.as_ref(), &dir, ms)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -379,7 +386,10 @@ pub fn faces_cancel(state: State<'_, AppState>) {
 
 #[tauri::command]
 pub async fn people_list(app: AppHandle, include_hidden: bool) -> CmdResult<Vec<PersonGroup>> {
-    blocking(app, move |state| state.with_faces(|s| s.people(include_hidden))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.people(include_hidden))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -407,7 +417,10 @@ pub async fn person_faces(
 /// Names a group (or renames a person); a name already in use merges both.
 #[tauri::command]
 pub async fn person_name(app: AppHandle, key: GroupKey, name: String) -> CmdResult<i64> {
-    blocking(app, move |state| state.with_faces(|s| s.name_group(key, &name))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.name_group(key, &name))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -417,21 +430,143 @@ pub async fn person_merge(app: AppHandle, from: GroupKey, into: i64) -> CmdResul
 
 #[tauri::command]
 pub async fn person_hide(app: AppHandle, person: i64, hidden: bool) -> CmdResult<()> {
-    blocking(app, move |state| state.with_faces(|s| s.set_hidden(person, hidden))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.set_hidden(person, hidden))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn person_forget(app: AppHandle, person: i64) -> CmdResult<()> {
-    blocking(app, move |state| state.with_faces(|s| s.forget_person(person))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.forget_person(person))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn faces_move(app: AppHandle, faces: Vec<i64>, person: i64) -> CmdResult<()> {
-    blocking(app, move |state| state.with_faces(|s| s.move_faces(&faces, person))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.move_faces(&faces, person))
+    })
+    .await
 }
 
 /// "Not this person": the faces leave every group.
 #[tauri::command]
 pub async fn faces_remove(app: AppHandle, faces: Vec<i64>) -> CmdResult<()> {
-    blocking(app, move |state| state.with_faces(|s| s.remove_faces(&faces))).await
+    blocking(app, move |state| {
+        state.with_faces(|s| s.remove_faces(&faces))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct SearchStatus {
+    /// The search models are downloaded.
+    models: bool,
+    /// "GPU (DirectML)" or "CPU", once the image encoder is loaded.
+    provider: Option<&'static str>,
+    busy: bool,
+    /// Videos can be indexed (FFmpeg is installed).
+    ffmpeg: bool,
+    index: SearchStats,
+    summary: Option<SearchSummary>,
+}
+
+#[tauri::command]
+pub async fn search_status(app: AppHandle) -> CmdResult<SearchStatus> {
+    blocking(app, |state| {
+        let models = dupper_ml::models::default_dir()
+            .is_some_and(|d| dupper_ml::models::locate_search(&d).is_some());
+        Ok(SearchStatus {
+            models,
+            provider: *state.search_provider.lock().unwrap(),
+            busy: state.search_busy.load(Ordering::SeqCst),
+            ffmpeg: state.ffmpeg.is_some(),
+            index: state.with_search(|s| s.stats())?,
+            summary: state.search_summary.lock().unwrap().clone(),
+        })
+    })
+    .await
+}
+
+/// Starts indexing the photos and videos of `root` for search; progress and the
+/// result arrive as events.
+#[tauri::command]
+pub fn search_index(app: AppHandle, state: State<'_, AppState>, root: PathBuf) -> CmdResult<()> {
+    let root = std::path::absolute(&root).map_err(|e| e.to_string())?;
+    if !root.is_dir() {
+        return Err(format!("No es una carpeta accesible: {}", root.display()));
+    }
+    if state.search_busy.swap(true, Ordering::SeqCst) {
+        return Err("Ya se está preparando una carpeta".into());
+    }
+    if let Err(e) = app.asset_protocol_scope().allow_directory(&root, true) {
+        state.search_busy.store(false, Ordering::SeqCst);
+        return Err(e.to_string());
+    }
+    state.search_cancel.store(false, Ordering::SeqCst);
+    search_job::spawn(app, root);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn search_cancel(state: State<'_, AppState>) {
+    state.search_cancel.store(true, Ordering::SeqCst);
+}
+
+/// Lets the webview show the files of a page of results.
+fn allow_hits(app: &AppHandle, hits: &[Hit]) {
+    let dirs: HashSet<&Path> = hits.iter().filter_map(|h| h.path.parent()).collect();
+    let scope = app.asset_protocol_scope();
+    for dir in dirs {
+        let _ = scope.allow_directory(dir, false);
+    }
+}
+
+/// Photos and videos that match a description, best first.
+#[tauri::command]
+pub async fn search_text(
+    app: AppHandle,
+    query: String,
+    media: Option<Media>,
+    skip: usize,
+    limit: usize,
+) -> CmdResult<Vec<Hit>> {
+    let handle = app.clone();
+    blocking(app, move |state| {
+        let vector = {
+            let mut encoder = state.search_text.lock().unwrap();
+            if encoder.is_none() {
+                let models = dupper_ml::models::default_dir()
+                    .and_then(|d| dupper_ml::models::locate_search(&d))
+                    .ok_or("Primero prepara una carpeta para buscar")?;
+                *encoder = Some(TextEncoder::load(&models)?);
+            }
+            encoder.as_mut().expect("loaded above").embed(&query)?
+        };
+        let hits = state.with_search(|s| s.search(&vector, media.unwrap_or_default(), skip, limit))?;
+        allow_hits(&handle, &hits);
+        Ok(hits)
+    })
+    .await
+}
+
+/// Photos and videos that look like the photo or frame `item`.
+#[tauri::command]
+pub async fn search_similar(
+    app: AppHandle,
+    item: i64,
+    media: Option<Media>,
+    skip: usize,
+    limit: usize,
+) -> CmdResult<Vec<Hit>> {
+    let handle = app.clone();
+    blocking(app, move |state| {
+        let hits = state.with_search(|s| s.similar(item, media.unwrap_or_default(), skip, limit))?;
+        allow_hits(&handle, &hits);
+        Ok(hits)
+    })
+    .await
 }

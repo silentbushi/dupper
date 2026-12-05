@@ -11,6 +11,8 @@ import {
   type RenameProgress,
   type RenameSummary,
   type ScanFailed,
+  type SearchProgress,
+  type SearchSummary,
   type Summary,
 } from "./lib/api";
 import { formatBytes, formatCount } from "./lib/format";
@@ -20,6 +22,7 @@ import { Home } from "./pages/Home";
 import { People } from "./pages/People";
 import { Rename } from "./pages/Rename";
 import { Scan } from "./pages/Scan";
+import { Search } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 import { useStore } from "./store";
 
@@ -92,6 +95,22 @@ export default function App() {
           text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos${videos}; ${formatCount(sum.clusters)} grupos.${noFfmpeg}${errors}`,
         });
       }),
+      listen<SearchProgress>("search-progress", (e) => s().updateSearchJob({ progress: e.payload })),
+      listen<SearchSummary>("search-done", (e) => {
+        s().setSearchJob(null);
+        s().searchChanged();
+        const sum = e.payload;
+        const errors = sum.errors > 0 ? ` ${formatCount(sum.errors)} archivos no se pudieron leer.` : "";
+        s().showToast({
+          kind: sum.errors > 0 ? "warn" : "ok",
+          text: `Listo para buscar: ${formatCount(sum.images)} fotos y ${formatCount(sum.videos)} videos (${formatCount(sum.analyzed)} preparados ahora).${errors}`,
+        });
+      }),
+      listen<ScanFailed>("search-failed", (e) => {
+        s().setSearchJob(null);
+        s().searchChanged();
+        s().showToast({ kind: e.payload.cancelled ? "warn" : "error", text: e.payload.message });
+      }),
       listen<ScanFailed>("faces-failed", (e) => {
         s().setFacesJob(null);
         s().facesChanged();
@@ -104,6 +123,9 @@ export default function App() {
     void api.renameStatus().then((r) => s().setRenameSummary(r.summary));
     void api.facesStatus().then((f) => {
       if (f.busy && !s().facesJob) s().setFacesJob({ root: "", progress: null, startedAt: Date.now() });
+    });
+    void api.searchStatus().then((st) => {
+      if (st.busy && !s().searchJob) s().setSearchJob({ root: "", progress: null, startedAt: Date.now() });
     });
     // Automatic purge of old quarantines, when turned on in Ajustes.
     const days = s().prefs.quarantineDays;
@@ -134,6 +156,7 @@ export default function App() {
         {page === "history" && <History />}
         {page === "rename" && <Rename />}
         {page === "people" && <People />}
+        {page === "search" && <Search />}
         {page === "settings" && <Settings />}
       </main>
       <Toast />

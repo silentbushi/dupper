@@ -17,7 +17,8 @@ dupper-core = { path = "../../crates/dupper-core" }
 dupper-dedup = { path = "../../crates/dupper-dedup" }
 dupper-faces = { path = "../../crates/dupper-faces" }
 dupper-ml = { path = "../../crates/dupper-ml" }
-dupper-media = { version = "0.1.0", path = "../../crates/dupper-media" }
+dupper-search = { path = "../../crates/dupper-search" }
+dupper-media = { path = "../../crates/dupper-media" }
 dupper-rename = { path = "../../crates/dupper-rename" }
 rayon = "1.12.0"
 serde = { version = "1", features = ["derive"] }

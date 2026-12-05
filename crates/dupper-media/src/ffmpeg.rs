@@ -67,7 +67,9 @@ fn run<S: AsRef<OsStr>>(program: &Path, args: &[S], timeout: Duration) -> io::Re
         use std::os::windows::process::CommandExt;
         // Without this, a GUI app flashes a console window for every call.
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        // Decoding is background work: it yields the CPU to games and the desktop.
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
     let mut child = cmd.spawn()?;
     // Drain both pipes concurrently so a chatty process can't block on a full pipe.

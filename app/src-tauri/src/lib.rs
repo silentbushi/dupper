@@ -2,6 +2,7 @@ mod commands;
 mod faces_job;
 mod rename_job;
 mod scan_job;
+mod search_job;
 mod settings;
 mod throttle;
 
@@ -14,13 +15,15 @@ use std::sync::atomic::AtomicBool;
 use dupper_core::{HashCache, Journal};
 use dupper_faces::FaceStore;
 use dupper_media::Ffmpeg;
-use dupper_ml::FaceEngine;
+use dupper_ml::{FaceEngine, ImageEncoder, TextEncoder};
+use dupper_search::SearchStore;
 use tauri::Manager;
 use tauri::http::{Response, header};
 
 use crate::faces_job::FacesSummary;
 use crate::rename_job::RenameSession;
 use crate::scan_job::Session;
+use crate::search_job::SearchSummary;
 
 pub struct AppState {
     /// Result of the last completed scan; quarantining files updates it in place.
@@ -47,6 +50,19 @@ pub struct AppState {
     faces_summary: Mutex<Option<FacesSummary>>,
     /// The UI's connection to the face library; the analysis opens its own.
     faces_db: Mutex<Option<FaceStore>>,
+    /// Indexing a folder for search.
+    search_busy: AtomicBool,
+    search_cancel: Arc<AtomicBool>,
+    /// Image encoder for indexing, loaded on the first run and kept.
+    search_encoder: Mutex<Option<ImageEncoder>>,
+    /// Text encoder for queries, loaded on the first search; separate so searching
+    /// works while a folder is being indexed.
+    search_text: Mutex<Option<TextEncoder>>,
+    search_provider: Mutex<Option<&'static str>>,
+    search_summary: Mutex<Option<SearchSummary>>,
+    /// The UI's connection to the index (keeps the vectors in memory); indexing
+    /// opens its own and drops this one when done.
+    search_db: Mutex<Option<SearchStore>>,
 }
 
 impl AppState {
@@ -59,6 +75,19 @@ impl AppState {
         if guard.is_none() {
             let path = FaceStore::default_path().ok_or("sin carpeta de datos local")?;
             *guard = Some(FaceStore::open(&path).map_err(|e| e.to_string())?);
+        }
+        f(guard.as_mut().expect("opened above")).map_err(|e| e.to_string())
+    }
+
+    /// Runs `f` on the search index, opening it on first use.
+    pub fn with_search<T>(
+        &self,
+        f: impl FnOnce(&mut SearchStore) -> dupper_core::Result<T>,
+    ) -> Result<T, String> {
+        let mut guard = self.search_db.lock().unwrap();
+        if guard.is_none() {
+            let path = SearchStore::default_path().ok_or("sin carpeta de datos local")?;
+            *guard = Some(SearchStore::open(&path).map_err(|e| e.to_string())?);
         }
         f(guard.as_mut().expect("opened above")).map_err(|e| e.to_string())
     }
@@ -93,6 +122,13 @@ pub fn run() {
                 faces_provider: Mutex::new(None),
                 faces_summary: Mutex::new(None),
                 faces_db: Mutex::new(None),
+                search_busy: AtomicBool::new(false),
+                search_cancel: Arc::new(AtomicBool::new(false)),
+                search_encoder: Mutex::new(None),
+                search_text: Mutex::new(None),
+                search_provider: Mutex::new(None),
+                search_summary: Mutex::new(None),
+                search_db: Mutex::new(None),
             });
             Ok(())
         })
@@ -148,6 +184,11 @@ pub fn run() {
             commands::person_forget,
             commands::faces_move,
             commands::faces_remove,
+            commands::search_status,
+            commands::search_index,
+            commands::search_cancel,
+            commands::search_text,
+            commands::search_similar,
             settings::storage_info,
             settings::clear_storage,
             settings::quarantine_expired,
@@ -158,8 +199,8 @@ pub fn run() {
 
 /// Keeps everything that refers to files by path in step with files that moved
 /// (renamed, or put back by an undo): the duplicate results, the rename session and
-/// the hash cache, so renamed videos needn't be fingerprinted again, and the face
-/// library, so faces and their names stay with their photos.
+/// the hash cache, so renamed videos needn't be fingerprinted again, the face
+/// library, so faces and their names stay with their photos, and the search index.
 pub fn follow_moves(state: &AppState, moved: &[(PathBuf, PathBuf)]) {
     if moved.is_empty() {
         return;
@@ -168,6 +209,7 @@ pub fn follow_moves(state: &AppState, moved: &[(PathBuf, PathBuf)]) {
         let _ = cache.rename_paths(moved);
     }
     let _ = state.with_faces(|s| s.rename_paths(moved));
+    let _ = state.with_search(|s| s.rename_paths(moved));
     let map: HashMap<&Path, &Path> = moved
         .iter()
         .map(|(from, to)| (from.as_path(), to.as_path()))

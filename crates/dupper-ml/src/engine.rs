@@ -4,15 +4,14 @@
 
 use image::RgbImage;
 use ort::environment::Environment;
-use ort::ep;
 use ort::session::Session;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 
 use crate::align::FACE_SIZE;
 use crate::anime;
 use crate::detect::{self, DET_SIZE, Detection};
 use crate::models::ModelFiles;
+use crate::runtime::{self, normalized};
 
 /// Faces embedded per run. The batch is always full (padded) so DirectML compiles
 /// the graph for a single shape.
@@ -56,11 +55,7 @@ impl FaceEngine {
     /// Loads every model, preferring the GPU.
     pub fn load(models: &ModelFiles) -> Result<Self, Error> {
         // ONNX Runtime allows a single environment per process: both attempts share it.
-        let env = ort::init()
-            .with_name("dupper")
-            .with_telemetry(false)
-            .build()
-            .map_err(err)?;
+        let env = runtime::environment()?;
         // The first run compiles the graphs, so a GPU that can't run them fails there.
         if let Ok(mut gpu) = Self::with_provider(&env, models, Provider::DirectMl)
             && gpu.warm_up().is_ok()
@@ -77,42 +72,19 @@ impl FaceEngine {
         Ok(Self {
             // Fixed shapes let DirectML compile each graph once; the embedder needs it
             // to run batches at all (its graph is exported for batches of one).
-            det: Self::session(env, &models.detector, gpu, &[("?", DET_SIZE)])?,
-            rec: Self::session(env, &models.recognizer, gpu, &[("None", EMBED_BATCH)])?,
-            style: Self::session(env, &models.style, gpu, &[("batch", 1)])?,
-            anime_det: Self::session(
+            det: runtime::session(env, &models.detector, gpu, &[("?", DET_SIZE)])?,
+            rec: runtime::session(env, &models.recognizer, gpu, &[("None", EMBED_BATCH)])?,
+            style: runtime::session(env, &models.style, gpu, &[("batch", 1)])?,
+            anime_det: runtime::session(
                 env,
                 &models.anime_detector,
                 gpu,
                 &[("batch", 1), ("height", anime::DET_SIZE), ("width", anime::DET_SIZE)],
             )?,
-            character: Self::session(env, &models.character, gpu, &[("batch", CHARACTER_BATCH)])?,
+            character: runtime::session(env, &models.character, gpu, &[("batch", CHARACTER_BATCH)])?,
             provider,
             _env: env.clone(),
         })
-    }
-
-    fn session(
-        env: &Environment,
-        path: &std::path::Path,
-        gpu: bool,
-        fixed: &[(&str, usize)],
-    ) -> ort::Result<Session> {
-        let mut builder = Session::builder(env)?.with_optimization_level(GraphOptimizationLevel::All)?;
-        for (dim, size) in fixed {
-            builder = builder.with_dimension_override(*dim, *size as i64)?;
-        }
-        if gpu {
-            // DirectML supports neither memory patterns nor parallel execution.
-            builder = builder
-                .with_memory_pattern(false)?
-                .with_parallel_execution(false)?
-                .with_execution_providers([ep::DirectML::default().build().error_on_failure()])?;
-        } else {
-            let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-            builder = builder.with_intra_threads(threads)?;
-        }
-        builder.commit_from_file(path)
     }
 
     fn warm_up(&mut self) -> Result<(), Error> {
@@ -219,9 +191,4 @@ impl FaceEngine {
         }
         Ok(out)
     }
-}
-
-fn normalized(v: &[f32]) -> Vec<f32> {
-    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::EPSILON);
-    v.iter().map(|x| x / norm).collect()
 }

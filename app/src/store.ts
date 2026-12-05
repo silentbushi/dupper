@@ -7,6 +7,7 @@ import {
   type RenameOptions,
   type RenameProgress,
   type RenameSummary,
+  type SearchProgress,
   type Session,
   type Stage,
 } from "./lib/api";
@@ -38,7 +39,14 @@ export interface FacesJob {
   startedAt: number;
 }
 
-export type Page ="home" | "scan" | "duplicates" | "rename" | "people" | "history" | "settings";
+/** A folder being prepared for search in the backend. */
+export interface SearchJob {
+  root: string;
+  progress: SearchProgress | null;
+  startedAt: number;
+}
+
+export type Page = "home" | "scan" | "duplicates" | "rename" | "people" | "search" | "history" | "settings";
 
 export interface ScanRun {
   root: string;
@@ -145,6 +153,13 @@ interface State {
   /** Bumped when a face search finishes so the people list reloads. */
   facesVersion: number;
 
+  searchJob: SearchJob | null;
+  /** Bumped when indexing finishes so the search page reloads its status. */
+  searchVersion: number;
+  setSearchJob: (job: SearchJob | null) => void;
+  updateSearchJob: (patch: Partial<SearchJob>) => void;
+  searchChanged: () => void;
+
   setFacesJob: (job: FacesJob | null) => void;
   updateFacesJob: (patch: Partial<FacesJob>) => void;
   facesChanged: () => void;
@@ -181,6 +196,15 @@ export const useStore = create<State>((set, get) => ({
   renameVersion: 0,
   facesJob: null,
   facesVersion: 0,
+
+  searchJob: null,
+  searchVersion: 0,
+  setSearchJob: (searchJob) => set({ searchJob }),
+  updateSearchJob: (patch) => {
+    const job = get().searchJob;
+    if (job) set({ searchJob: { ...job, ...patch } });
+  },
+  searchChanged: () => set({ searchVersion: get().searchVersion + 1 }),
 
   setFacesJob: (facesJob) => set({ facesJob }),
   updateFacesJob: (patch) => {

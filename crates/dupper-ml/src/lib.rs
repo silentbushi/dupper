@@ -10,9 +10,14 @@ pub mod detect;
 pub mod engine;
 pub mod models;
 pub mod pipeline;
+mod runtime;
+pub mod search;
+pub mod search_index;
 pub mod video;
 
 pub use engine::{FaceEngine, Provider};
-pub use models::ModelFiles;
+pub use models::{ModelFiles, SearchModelFiles};
 pub use pipeline::{FACES_VERSION, FaceAnalysis, analyze_faces};
+pub use search::{ImageEncoder, TextEncoder};
+pub use search_index::{SEARCH_VERSION, SearchAnalysis, index_for_search};
 pub use video::{VIDEO_FACES_VERSION, VideoFaceAnalysis, analyze_video_faces};
