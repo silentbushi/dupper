@@ -183,6 +183,24 @@ impl Remote {
         Ok((status, content_type, content_range, body))
     }
 
+    /// Streams a whole file (`/api/raw?…`) into `out`, without size limits;
+    /// returns the bytes written.
+    pub fn download(&self, path_and_query: &str, out: &mut dyn std::io::Write) -> Result<u64> {
+        let mut resp = self
+            .slow
+            .get(format!("{}{path_and_query}", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(unreachable)?;
+        let status = resp.status().as_u16();
+        if status >= 400 {
+            let message = resp.body_mut().read_to_string().unwrap_or_default();
+            return Err(RemoteError::Server { status, message });
+        }
+        let mut reader = resp.body_mut().with_config().limit(u64::MAX).reader();
+        std::io::copy(&mut reader, out).map_err(|e| RemoteError::Unreachable(e.to_string()))
+    }
+
     pub fn status(&self) -> Result<Status> {
         self.get("/api/status")
     }

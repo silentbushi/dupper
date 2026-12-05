@@ -1,7 +1,7 @@
-import { ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, Share2, Sparkles, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useRef, useState } from "react";
-import { fileName, isNativeImage, isVideo, media } from "./api";
-import { formatClock } from "./ui";
+import { api, fileName, isNativeImage, isVideo, media } from "./api";
+import { formatClock, useToast } from "./ui";
 
 /** Something to show full screen: a photo or a video (from a moment). */
 export interface Viewable {
@@ -32,6 +32,8 @@ export function useViewer() {
 export function Viewer() {
   const { open, setOpen } = useContext(Ctx);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const toast = useToast();
+  const [busy, setBusy] = useState<"save" | "share" | null>(null);
   if (!open) return null;
   const v = open.items[open.index];
   const go = (d: number) => {
@@ -93,6 +95,26 @@ export function Viewer() {
       </div>
 
       <div className="flex gap-2 px-3 py-3" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+        {(["save", "share"] as const).map((action) => (
+          <button
+            key={action}
+            aria-label={action === "save" ? "Guardar en el teléfono" : "Compartir"}
+            disabled={busy !== null}
+            className="btn h-11 w-14 border-white/20 bg-white/10 px-0 text-white"
+            onClick={async () => {
+              setBusy(action);
+              try {
+                await api.exportFile(v.path, action === "share");
+                if (action === "save") toast({ kind: "ok", text: "Guardado en la galería (álbum Dupper)" });
+              } catch (e) {
+                toast({ kind: "error", text: String(e) });
+              }
+              setBusy(null);
+            }}
+          >
+            {busy === action ? <Loader2 size={18} className="animate-spin" /> : action === "save" ? <Download size={18} /> : <Share2 size={18} />}
+          </button>
+        ))}
         {v.item != null && open.onSimilar && (
           <button
             className="btn h-11 grow border-white/20 bg-white/10 text-white"

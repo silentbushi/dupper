@@ -248,6 +248,71 @@ async fn purge(app: AppHandle, id: i64) -> CmdResult<OpOutcome> {
     with_remote(app, move |r| r.purge(id)).await
 }
 
+fn mime_of(path: &str) -> &'static str {
+    let ext = path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" | "jpe" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "heic" | "heif" => "image/heic",
+        "avif" => "image/avif",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Brings a photo or video from the NAS to the phone: saved to the gallery
+/// (`share` false) or offered to another app.
+#[tauri::command]
+async fn export_file(app: AppHandle, path: String, share: bool) -> CmdResult<()> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("export");
+    let name = path.rsplit(['\\', '/']).next().unwrap_or("archivo").to_string();
+    let local = cache.join(&name);
+    let (target, local_dl) = (format!("/api/raw?{}", dupper_remote::api::file_query(&path, None)), local.clone());
+    with_remote(app.clone(), move |r| {
+        std::fs::create_dir_all(local_dl.parent().expect("has a parent"))
+            .map_err(|e| dupper_remote::RemoteError::Invalid(e.to_string()))?;
+        let mut file = std::fs::File::create(&local_dl).map_err(|e| dupper_remote::RemoteError::Invalid(e.to_string()))?;
+        r.download(&target, &mut file)
+    })
+    .await?;
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<MediaHandle>();
+        let args = serde_json::json!({ "path": local.to_string_lossy(), "name": name, "mime": mime_of(&path) });
+        let command = if share { "share" } else { "saveToGallery" };
+        handle
+            .0
+            .run_mobile_plugin::<serde_json::Value>(command, args)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (share, mime_of(&path));
+        Err(format!("Guardado en {}", local.display()))
+    }
+}
+
+/// The Kotlin side (MediaPlugin.kt): gallery and share sheet.
+#[cfg(target_os = "android")]
+struct MediaHandle(tauri::plugin::PluginHandle<tauri::Wry>);
+
+#[cfg(target_os = "android")]
+fn media_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("media")
+        .setup(|app, api| {
+            let handle = api.register_android_plugin("com.dupper.mobile", "MediaPlugin")?;
+            app.manage(MediaHandle(handle));
+            Ok(())
+        })
+        .build()
+}
+
 /// `face/<id>`, `thumb?…` and `raw?…` from the server. `raw` asks for at most
 /// [`VIDEO_PIECE`] at a time so a video starts and seeks without downloading it.
 fn media(app: &AppHandle, uri: &tauri::http::Uri, range: Option<&str>) -> Result<Response<Vec<u8>>, String> {
@@ -300,7 +365,10 @@ fn media(app: &AppHandle, uri: &tauri::http::Uri, range: Option<&str>) -> Result
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(media_plugin());
+    builder
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -364,6 +432,7 @@ pub fn run() {
             operations,
             undo,
             purge,
+            export_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dupper");

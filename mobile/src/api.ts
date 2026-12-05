@@ -74,6 +74,8 @@ export const api = {
   operations: () => invoke<Operation[]>("operations"),
   undo: (id: number) => invoke<OpOutcome>("undo", { id }),
   purge: (id: number) => invoke<OpOutcome>("purge", { id }),
+  /** Downloads a file from the NAS and saves it to the gallery, or shares it. */
+  exportFile: (path: string, share: boolean) => invoke<void>("export_file", { path, share }),
 };
 
 const NATIVE_IMAGES = new Set(["jpg", "jpeg", "jpe", "png", "webp", "gif", "bmp", "avif"]);

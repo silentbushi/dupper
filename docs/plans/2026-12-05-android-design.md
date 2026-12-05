@@ -109,6 +109,7 @@ Plugins de Tauri: escáner QR (`tauri-plugin-barcode-scanner`), plugin propio en
 
 - **Aprendido**: el contenedor debe correr como root: las ACL de Synology no dejan a un uid normal leer `media` dentro de Docker. La miniatura de un fotograma de video tarda ~4 s la primera vez (FFmpeg en el NAS).
 - Herramientas instaladas: cmdline-tools de Android (el nuevo `android` CLI, siempre con `--no-metrics`), NDK 30, imagen x86_64 de Android 15 y el emulador `dupper`.
+**7d hecha (2026-12-05).** Acciones en el teléfono: poner o cambiar nombre, unir, ocultar, olvidar, y seleccionar caras (mantener pulsado) para «No es esta persona» o moverlas. Duplicados: grupos del último escaneo del PC, «marcar copias exactas», cuarentena dentro del NAS e historial con deshacer y vaciar. Guardar en la galería (álbum Dupper) y compartir con otra app, con un plugin propio en Kotlin (`MediaPlugin.kt`, MediaStore y menú de compartir); la app pide Android 10+. Probado en el emulador: una foto del NAS a la galería en 0.4 s. Nombrar y cuarentena no se probaron sobre la biblioteca real (los cubre el test de integración).
 ## 6. Qué hace falta
 
 - **NAS**: Container Manager instalado y una carpeta para los datos del contenedor (por ejemplo `docker/dupper`). Para instalar y actualizar: subir la imagen por Container Manager o acceso SSH (lo vemos al empezar la 7a).
