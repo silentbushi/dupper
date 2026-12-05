@@ -411,6 +411,8 @@ export const api = {
   nasUnpair: () => invoke<void>("nas_unpair"),
   nasUploadLibrary: () => invoke<{ faces_bytes: number; search_bytes: number }>("nas_upload_library"),
   nasDevices: () => invoke<NasDevice[]>("nas_devices"),
+  /** A one-time code (10 minutes) to pair a phone. */
+  nasPairingCode: () => invoke<{ code: string; expires_at: number }>("nas_pairing_code"),
   nasRevoke: (id: string) => invoke<void>("nas_revoke", { id }),
   renamePrepare: (root: string, images: boolean, videos: boolean) =>
     invoke<void>("rename_prepare", { root, images, videos }),

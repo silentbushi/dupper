@@ -24,6 +24,7 @@ export function NasSettings({
   const [url, setUrl] = useState(DEFAULT_URL);
   const [url2, setUrl2] = useState("https://100.65.75.24:8790");
   const [code, setCode] = useState("");
+  const [phoneCode, setPhoneCode] = useState<{ code: string; expires_at: number } | null>(null);
 
   const libraryChanged = () => {
     const s = useStore.getState();
@@ -160,6 +161,32 @@ export function NasSettings({
       >
         <button className="btn h-8 text-xs" disabled={busy !== null || !status.connected} onClick={() => setConfirmUpload(true)}>
           {busy === "upload" ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />} Subir
+        </button>
+      </Row>
+      <Row
+        title="Emparejar un teléfono"
+        text={
+          phoneCode ? (
+            <>
+              Escribe este código en Dupper del teléfono (vale 10 minutos):{" "}
+              <span className="font-mono text-[15px] font-semibold tracking-[0.2em] text-fg selectable">{phoneCode.code}</span>
+            </>
+          ) : (
+            "Instala Dupper en el teléfono y escribe el código que aparece aquí."
+          )
+        }
+      >
+        <button
+          className="btn h-8 text-xs"
+          disabled={busy !== null || !status.connected}
+          onClick={() =>
+            void run("phone", async () => {
+              setPhoneCode(await api.nasPairingCode());
+              reload();
+            })
+          }
+        >
+          {phoneCode ? "Otro código" : "Pedir código"}
         </button>
       </Row>
       {devices.length > 0 && (

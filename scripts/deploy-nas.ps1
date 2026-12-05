@@ -1,7 +1,10 @@
 ﻿# Builds the library server image and (re)deploys it on the NAS through Portainer.
 #
 #   $env:DUPPER_PORTAINER_TOKEN = '<token de Portainer>'
-#   powershell -ExecutionPolicy Bypass -File scripts/deploy-nas.ps1 [-NoBuild] [-User 1026:100]
+#   powershell -ExecutionPolicy Bypass -File scripts/deploy-nas.ps1 [-NoBuild] [-NoUpload]
+#
+# It runs as root like the NAS's other containers: Synology's ACLs on shared folders
+# (mode d---------) don't let a plain uid read them from inside Docker.
 #
 # The container "dupper" maps /volume1/media (the desktop's Z:) to /media and keeps
 # its data in /volume1/docker/dupper. Other containers are never touched.

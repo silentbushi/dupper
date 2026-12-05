@@ -1439,6 +1439,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dupper-mobile"
+version = "0.6.0"
+dependencies = [
+ "dupper-core",
+ "dupper-faces",
+ "dupper-remote",
+ "dupper-search",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
 name = "dupper-remote"
 version = "0.6.0"
 dependencies = [

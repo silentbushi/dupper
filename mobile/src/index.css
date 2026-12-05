@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+/* Tokens from the Claude Design canvas (docs/design/project/DesignSystem.dc.html). */
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-bg: #0e1113;
+  --color-sidebar: #111517;
+  --color-panel: #15191c;
+  --color-panel-2: #1a1f23;
+  --color-input: #0f1315;
+  --color-line: #232a2f;
+  --color-line-2: #2a3137;
+  --color-control: #1b2024;
+  --color-control-hover: #232a30;
+
+  --color-fg: #e6eaed;
+  --color-muted: #9aa4ac;
+  --color-dim: #7c8790;
+
+  --color-accent: #2dd4bf;
+  --color-accent-hover: #5eead4;
+  --color-accent-ink: #03201c;
+  --color-accent-soft: #17292a;
+  --color-accent-bg: #121c1c;
+  --color-accent-line: #1f3d3a;
+
+  --color-ok: #4ade80;
+  --color-ok-fg: #6ee7b7;
+  --color-warn: #f5b54a;
+  --color-warn-fg: #f5d9a3;
+  --color-warn-bg: #221b10;
+  --color-warn-line: #4a3a1c;
+  --color-danger: #ff8a8a;
+  --color-danger-strong: #f05252;
+  --color-danger-bg: #2a1a1a;
+  --color-danger-line: #5a2a2a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line-2 bg-control px-3.5 text-[13px] font-medium text-fg transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent font-semibold text-accent-ink hover:bg-accent-hover;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted hover:bg-control hover:text-fg;
+  }
+  .btn-danger {
+    @apply border-danger-strong bg-danger-strong font-semibold text-white hover:bg-danger;
+  }
+  .card {
+    @apply rounded-lg border border-line bg-panel;
+  }
+  .label {
+    @apply text-[11px] font-semibold tracking-[0.06em] text-dim uppercase;
+  }
+  .chip {
+    @apply inline-flex h-[22px] items-center gap-1.5 rounded-md bg-[#1f262b] px-2 text-[11px] font-medium text-muted;
+  }
+  .input {
+    @apply h-10 w-full rounded-lg border border-line-2 bg-input px-3 font-mono text-[13px] text-fg outline-none select-text focus:outline-2 focus:-outline-offset-1 focus:outline-accent;
+  }
+  .selectable {
+    @apply select-text;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a3137;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

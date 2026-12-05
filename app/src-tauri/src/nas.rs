@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dupper_remote::api::{Database, Device, Status};
+use dupper_remote::api::{Database, Device, PairingCode, Status};
 use dupper_remote::{Remote, SavedServer};
 use serde::Serialize;
 use tauri::AppHandle;
@@ -168,6 +168,16 @@ pub async fn nas_upload_library(app: AppHandle) -> CmdResult<Uploaded> {
             }
         }
         Ok(out)
+    })
+    .await
+}
+
+/// A one-time code (10 minutes) to pair a phone.
+#[tauri::command]
+pub async fn nas_pairing_code(app: AppHandle) -> CmdResult<PairingCode> {
+    blocking(app, |state| {
+        let saved = state.nas.lock().unwrap().saved.clone().ok_or("Este PC no está emparejado con el NAS")?;
+        saved.connect().and_then(|r| r.pairing_code()).map_err(|e| e.to_string())
     })
     .await
 }

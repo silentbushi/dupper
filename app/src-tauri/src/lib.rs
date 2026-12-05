@@ -226,6 +226,7 @@ pub fn run() {
             nas::nas_unpair,
             nas::nas_upload_library,
             nas::nas_devices,
+            nas::nas_pairing_code,
             nas::nas_revoke,
             settings::storage_info,
             settings::clear_storage,
