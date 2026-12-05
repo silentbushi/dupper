@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 // Mirrors the Rust types serialized by the Tauri commands (src-tauri/src/commands.rs).
 
@@ -201,6 +201,85 @@ export interface RenameApplied {
   cancelled: boolean;
 }
 
+// Faces (src-tauri/src/faces_job.rs, crates/dupper-faces).
+
+/** A named person, or a cluster of similar faces nobody has named yet. */
+export interface GroupKey {
+  kind: "person" | "cluster";
+  id: number;
+}
+
+/** Real people (photos) or drawn anime characters. */
+export type FaceKind = "human" | "anime";
+
+export interface PersonGroup {
+  key: GroupKey;
+  kind: FaceKind;
+  name: string | null;
+  faces: number;
+  photos: number;
+  /** Face ID of the best picture. */
+  cover: number;
+  hidden: boolean;
+}
+
+export interface FaceRef {
+  id: number;
+  path: string;
+  score: number;
+  /** Assigned by the user rather than suggested by the grouping. */
+  confirmed: boolean;
+}
+
+export interface FacePage {
+  total: number;
+  faces: FaceRef[];
+}
+
+export interface LibraryStats {
+  photos: number;
+  /** Drawn (anime, illustration, cartoon). */
+  drawn: number;
+  photos_with_faces: number;
+  faces: number;
+  anime_faces: number;
+  people: number;
+  characters: number;
+}
+
+export interface FacesSummary {
+  root: string;
+  images: number;
+  analyzed: number;
+  cache_hits: number;
+  faces_found: number;
+  characters_found: number;
+  drawn: number;
+  errors: number;
+  first_error: string | null;
+  clusters: number;
+  elapsed_ms: number;
+}
+
+export interface FacesStatus {
+  models: boolean;
+  provider: string | null;
+  busy: boolean;
+  library: LibraryStats;
+  summary: FacesSummary | null;
+}
+
+export interface FacesProgress {
+  step: "models" | "loading" | "listing" | "faces" | "grouping";
+  /** Bytes while downloading models, photos while analysing. */
+  done: number;
+  /** 0 when unknown. */
+  total: number;
+}
+
+/** URL of a face's thumbnail, served from the face library. */
+export const faceThumb = (id: number) => convertFileSrc(String(id), "face");
+
 export const api = {
   capabilities: () => invoke<Capabilities>("capabilities"),
   checkFolder: (path: string) =>
@@ -226,4 +305,17 @@ export const api = {
     invoke<RenamePreview>("rename_preview", { options, filter, limit }),
   /** Starts renaming in the background; returns how many files will move. */
   renameApply: (options: RenameOptions) => invoke<number>("rename_apply", { options }),
+  facesStatus: () => invoke<FacesStatus>("faces_status"),
+  facesAnalyze: (root: string) => invoke<void>("faces_analyze", { root }),
+  facesCancel: () => invoke<void>("faces_cancel"),
+  peopleList: (includeHidden: boolean) => invoke<PersonGroup[]>("people_list", { includeHidden }),
+  personFaces: (key: GroupKey, offset: number, limit: number) =>
+    invoke<FacePage>("person_faces", { key, offset, limit }),
+  /** Returns the person's ID; naming like an existing person merges both. */
+  personName: (key: GroupKey, name: string) => invoke<number>("person_name", { key, name }),
+  personMerge: (from: GroupKey, into: number) => invoke<void>("person_merge", { from, into }),
+  personHide: (person: number, hidden: boolean) => invoke<void>("person_hide", { person, hidden }),
+  personForget: (person: number) => invoke<void>("person_forget", { person }),
+  facesMove: (faces: number[], person: number) => invoke<void>("faces_move", { faces, person }),
+  facesRemove: (faces: number[]) => invoke<void>("faces_remove", { faces }),
 };

@@ -179,18 +179,30 @@ Implementado en fase 4 (`dupper-rename`, portable; lectura de metadatos en `dupp
 
 ## 6. Módulo de reconocimiento facial (solo PC con GPU)
 
-- Vive en `dupper-ml`, compilado tras feature flag `gpu`; en runtime detecta GPU CUDA y, si no hay, oculta el módulo.
-- RTX 5090: build de ONNX Runtime para CUDA 12.8+ (las builds viejas no traen kernels `sm_120`). Con 32 GB de VRAM caben detector, ArcFace y CLIP cargados a la vez.
-- Los resultados (personas, caras, embeddings) se guardan en la DB para que la futura app Android los muestre sin necesidad de GPU.
-- **Pipeline**:
-  1. Detección: **SCRFD** (InsightFace, ONNX) en GPU.
-  2. Alineación de 5 puntos + embedding **ArcFace** (512-d).
-  3. Videos: decodificar con NVDEC (`ffmpeg -hwaccel cuda`) a ~1 fps, seguimiento simple por IoU para no repetir la misma cara de cada frame; guardar mejores N caras por "track".
-  4. **Clustering**: HDBSCAN / DBSCAN por similitud coseno → grupos "Persona 1, Persona 2…"; el usuario nombra, fusiona y separa.
-  5. Búsqueda: con 64 GB de RAM, búsqueda exacta en memoria basta (1 M caras × 512 × 4 B ≈ 2 GB); persistencia en SQLite (o `sqlite-vec`).
-- Ejecución por lotes en GPU (batch 32–64) con TensorRT EP si está disponible.
+Fase 5a implementada (fotos; videos pendientes). Dos crates:
+
+- `dupper-faces` (**portable**): `faces.db` (`%LOCALAPPDATA%\Dupper\faces.db`) con fotos analizadas, caras (caja y puntos normalizados, embedding 512-d, miniatura JPEG de 128 px), personas, y el agrupado. La futura app Android puede leer y nombrar sin GPU.
+- `dupper-ml` (**solo escritorio**): ONNX Runtime 1.31 (`ort` 2.0.0-rc.15, enlazado estático; solo `DirectML.dll` acompaña al ejecutable).
+  - **DirectML en vez de CUDA**: funciona en la RTX 5090 sin instalar CUDA/cuDNN (que no están en el PC); si DirectML no arranca o falla al compilar el grafo, todo corre en CPU. CUDA/TensorRT-RTX quedan como opción si algún día hace falta más velocidad.
+  - Modelos InsightFace `buffalo_l` (descarga única de 275 MB desde la release oficial; se extraen `det_10g.onnx` y `w600k_r50.onnx`, verificados por SHA-256).
+- **Pipeline** (`analyze_faces`): decodificación en el pool de E/S (máx. 2048 px, HEIC/RAW como en duplicados) → SCRFD 640×640 en GPU (umbral 0.5, NMS 0.4) → se guardan caras con confianza ≥ 0.6 y ≥ 40 px (máx. 20 por foto) → alineación de 5 puntos (similitud por mínimos cuadrados) → ArcFace por lotes de 32 caras de varias fotos → `faces.db` cada 64 fotos (cancelar conserva lo hecho). Caché por ruta+tamaño+mtime+`FACES_VERSION`; las fotos que ya no existen se olvidan.
+  - **Aprendido**: `w600k_r50` está exportado con lote 1 (salida `[1, 512]`); DirectML falla con lotes mayores salvo que se fije la dimensión (`with_dimension_override("None", 32)`). Con eso: 32 caras en 16 ms en GPU (211 ms en CPU). Solo se permite un entorno de ONNX Runtime por proceso: el respaldo a CPU reutiliza el mismo.
+  - Comprobación sin mirar fotos: cara vs. su reflejo horizontal → similitud mediana 0.94 en 188 fotos del NAS.
+- **Resultado en `Z:\zen`**: 28,648 fotos en 16 min (30.7 fotos/s, limitado por la lectura del NAS como en duplicados; la GPU sobra), 0 errores, 16,951 caras en 13,170 fotos; segunda pasada instantánea.
+- **Agrupado**: DBSCAN por similitud coseno (vecinas ≥ 0.5, ≥ 3 caras por grupo), y cada grupo se verifica: si más del 5 % de sus pares de caras no se parecen (< 0.3) se reagrupa por separado, primero exigiendo más vecinas por cara (las cadenas pasan por caras ambiguas y escasas; cada persona es una multitud densa) y si no basta, más parecido.
+  - **Aprendido en el NAS**: DBSCAN solo, con cualquier umbral (0.5–0.65), dejaba un grupo de 5,000–7,600 caras con 24 % de pares sin relación (encadenado), mientras los demás grupos tenían 0–3 %. Con la verificación: 165 grupos (el mayor de 3,806 caras, ahora coherente), 6,009 caras sueltas, 3 s.
+  - Además, quién es cada cara se decide en capas: asignación explícita del usuario → dueño del grupo (la persona con más caras asignadas en él, si son ≥ 3 o un tercio: una cara movida a mano no arrastra un grupo entero) → grupo sin nombre. Así, las fotos nuevas de alguien con nombre se suman solas y nombrar sobrevive a reagrupar.
+- **UI (Personas)**: buscar caras en una carpeta (progreso, cancelar), grupos con y sin nombre, detalle con nombrar/renombrar (un nombre existente une los grupos), unir con…, ocultar, olvidar; seleccionar caras → "No es esta persona" (salen de todo agrupado) o "Mover a…"; doble clic abre la foto. Miniaturas por el protocolo `face://` desde la base de datos.
+- **Dibujos y personajes de anime** (`FACES_VERSION` 2): cada imagen pasa primero por un clasificador dibujo/foto (deepghs `anime_real_cls`, mobilenetv3, 384 px). Las fotos siguen con SCRFD + ArcFace; los dibujos con el detector de caras de anime (deepghs `anime_face_detection` v1.4-s, YOLOv8) y **CCIP** (deepghs `ccip_onnx` caformer-24, 768-d) sobre un recorte de cabeza y hombros (el pelo y la ropa identifican al personaje). Modelos fijados a revisiones exactas de Hugging Face y verificados por SHA-256 (≈ 210 MB más).
+  - **Aprendido en el NAS**: el 73 % de `Z:\zen` es dibujo; antes, ArcFace juntaba todas sus caras en un "persona" de 3,806 caras. El detector de anime también detecta caras realistas de IA (98 % de las fotos): para separar estilos sirve el clasificador, no el detector.
+  - La métrica de CCIP es `(1 − coseno) / 2` (su modelo `model_metrics.onnx` de 1.6 KB lo confirma): umbral mismo/distinto personaje 0.178 = coseno 0.644, radio DBSCAN 0.129 = coseno 0.742. Se agrupa con el mismo DBSCAN + verificación que las personas (`ClusterParams::ANIME`).
+  - Resultado: 20,899 dibujos, 32,500 caras de personajes → 75 grupos (73 muy coherentes, mediana al centro 0.90–0.96; 2 aún mezclados), muchas caras sueltas (personajes que salen una o dos veces); 8,608 caras reales → 138 grupos de personas, todos coherentes. Reanálisis completo 17 min; agrupado 28 s (lo domina la comparación de 32 k huellas de 768-d).
+  - Personas y personajes nunca se mezclan: tipo por cara y por persona, nombres independientes, no se pueden unir ni mover entre tipos. UI con pestañas Personas / Personajes.
+  - Western cartoons (Simpsons…): el clasificador los marca como dibujo; CCIP está entrenado con anime, sin medir aún con ese tipo de imágenes.
+- Renombrar archivos (fase 4) y deshacer mueven también sus caras (`FaceStore::rename_paths`).
+- Pendiente (5b): videos (fotogramas ~1 fps, seguimiento por IoU, mejores caras por pista).
 - Nota de licencia: los modelos preentrenados de InsightFace son para uso no comercial/investigación — perfecto para uso personal, revisar si algún día se distribuye.
-- Privacidad: todo local, nada sale del equipo.
+- Privacidad: todo local; lo único que sale a la red es la descarga única de los modelos. La telemetría de ONNX Runtime está desactivada.
 
 ## 7. Datos (SQLite, WAL)
 

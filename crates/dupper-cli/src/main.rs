@@ -17,6 +17,9 @@ use dupper_rename::{DateSource, DirIndex, RenameOptions, Status};
 use indicatif::{HumanBytes, HumanCount, HumanDuration, ProgressBar, ProgressStyle};
 use serde::Serialize;
 
+mod faces;
+mod style;
+
 /// Bumped whenever the JSON report layout changes incompatibly.
 const REPORT_FORMAT_VERSION: u32 = 3;
 const TOP_GROUPS_SHOWN: usize = 10;
@@ -39,6 +42,11 @@ enum Command {
     /// Muestra cómo quedarían los nombres con una plantilla. Solo lectura: no
     /// renombra nada (para aplicar, usa la app, que permite deshacer).
     Rename(RenameArgs),
+    /// Busca caras en las fotos y las agrupa por persona (en la GPU con DirectML si
+    /// está disponible). Los nombres se ponen desde la app.
+    Faces(faces::FacesArgs),
+    /// Mide en una muestra cuánto es dibujo/anime y cuántas caras de anime hay.
+    Estilo(style::StyleArgs),
 }
 
 #[derive(Args)]
@@ -142,6 +150,8 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Scan(args) => run_scan(args),
         Command::Rename(args) => run_rename(args),
+        Command::Faces(args) => faces::run(args),
+        Command::Estilo(args) => style::run(args),
     }
 }
 
@@ -439,6 +449,7 @@ fn stage_bar(stage: Stage, files: u64) -> ProgressBar {
         Stage::VideoFingerprint => "Huella de video",
         Stage::ImageFingerprint => "Huella de foto",
         Stage::Metadata => "Metadatos",
+        Stage::Faces => "Caras",
     };
     ProgressBar::new(files).with_message(label).with_style(
         ProgressStyle::with_template(

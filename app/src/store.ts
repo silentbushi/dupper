@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   api,
   type Capabilities,
+  type FacesProgress,
   type Progress,
   type RenameOptions,
   type RenameProgress,
@@ -30,7 +31,14 @@ export interface RenameJob {
   startedAt: number;
 }
 
-export type Page = "home" | "scan" | "duplicates" | "rename" | "people" | "history" | "settings";
+/** A face search running in the backend. */
+export interface FacesJob {
+  root: string;
+  progress: FacesProgress | null;
+  startedAt: number;
+}
+
+export type Page ="home" | "scan" | "duplicates" | "rename" | "people" | "history" | "settings";
 
 export interface ScanRun {
   root: string;
@@ -125,6 +133,13 @@ interface State {
   renameJob: RenameJob | null;
   /** Bumped when files moved (rename applied or undone) so previews reload. */
   renameVersion: number;
+  facesJob: FacesJob | null;
+  /** Bumped when a face search finishes so the people list reloads. */
+  facesVersion: number;
+
+  setFacesJob: (job: FacesJob | null) => void;
+  updateFacesJob: (patch: Partial<FacesJob>) => void;
+  facesChanged: () => void;
 
   setPage: (page: Page) => void;
   setRenameSummary: (summary: RenameSummary | null) => void;
@@ -156,7 +171,15 @@ export const useStore = create<State>((set, get) => ({
   renameSummary: null,
   renameJob: null,
   renameVersion: 0,
+  facesJob: null,
+  facesVersion: 0,
 
+  setFacesJob: (facesJob) => set({ facesJob }),
+  updateFacesJob: (patch) => {
+    const job = get().facesJob;
+    if (job) set({ facesJob: { ...job, ...patch } });
+  },
+  facesChanged: () => set({ facesVersion: get().facesVersion + 1 }),
   setPage: (page) => set({ page }),
   setRenameSummary: (renameSummary) => set({ renameSummary }),
   setRenameJob: (renameJob) => set({ renameJob }),
@@ -165,7 +188,7 @@ export const useStore = create<State>((set, get) => ({
     if (job) set({ renameJob: { ...job, ...patch } });
   },
   filesMoved: () => {
-    set({ renameVersion: get().renameVersion + 1 });
+    set({ renameVersion: get().renameVersion + 1, facesVersion: get().facesVersion + 1 });
     void get().loadSession();
   },
   loadCaps: async () => set({ caps: await api.capabilities() }),

@@ -10,6 +10,8 @@ pub enum Stage {
     ImageFingerprint,
     /// Capture date and camera, for renaming.
     Metadata,
+    /// Face detection and embeddings.
+    Faces,
 }
 
 #[derive(Debug, Clone, Copy)]

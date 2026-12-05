@@ -4,6 +4,8 @@ import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
 import {
   api,
+  type FacesProgress,
+  type FacesSummary,
   type Progress,
   type RenameApplied,
   type RenameProgress,
@@ -15,6 +17,7 @@ import { formatBytes, formatCount } from "./lib/format";
 import { Duplicates } from "./pages/Duplicates";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
+import { People } from "./pages/People";
 import { Placeholder } from "./pages/Placeholder";
 import { Rename } from "./pages/Rename";
 import { Scan } from "./pages/Scan";
@@ -74,11 +77,30 @@ export default function App() {
           });
         }
       }),
+      listen<FacesProgress>("faces-progress", (e) => s().updateFacesJob({ progress: e.payload })),
+      listen<FacesSummary>("faces-done", (e) => {
+        s().setFacesJob(null);
+        s().facesChanged();
+        const sum = e.payload;
+        const errors = sum.errors > 0 ? ` ${formatCount(sum.errors)} fotos no se pudieron leer.` : "";
+        s().showToast({
+          kind: sum.errors > 0 ? "warn" : "ok",
+          text: `Listo: ${formatCount(sum.analyzed)} imágenes analizadas (${formatCount(sum.drawn)} dibujos), ${formatCount(sum.faces_found)} caras y ${formatCount(sum.characters_found)} personajes nuevos, ${formatCount(sum.clusters)} grupos.${errors}`,
+        });
+      }),
+      listen<ScanFailed>("faces-failed", (e) => {
+        s().setFacesJob(null);
+        s().facesChanged();
+        s().showToast({ kind: e.payload.cancelled ? "warn" : "error", text: e.payload.message });
+      }),
     ];
     // Picks up results if the webview reloaded while the backend kept its session.
     void s().loadSession();
     void s().loadCaps();
     void api.renameStatus().then((r) => s().setRenameSummary(r.summary));
+    void api.facesStatus().then((f) => {
+      if (f.busy && !s().facesJob) s().setFacesJob({ root: "", progress: null, startedAt: Date.now() });
+    });
     return () => unlisten.forEach((p) => void p.then((off) => off()));
   }, []);
 
@@ -91,13 +113,7 @@ export default function App() {
         {page === "duplicates" && <Duplicates />}
         {page === "history" && <History />}
         {page === "rename" && <Rename />}
-        {page === "people" && (
-          <Placeholder
-            title="Personas"
-            phase={5}
-            text="Reconocimiento facial en fotos y videos usando la RTX 5090. Todo se procesa en tu PC."
-          />
-        )}
+        {page === "people" && <People />}
         {page === "settings" && (
           <Placeholder
             title="Ajustes"

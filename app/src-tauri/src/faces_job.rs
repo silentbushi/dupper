@@ -1,0 +1,172 @@
+//! Face analysis in the background: downloads the models the first time, loads them
+//! on the GPU, finds faces in every photo of a folder and regroups the library.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use dupper_core::{Error, MediaKind, ProgressEvent, ScanOptions, scan, storage};
+use dupper_faces::{ClusterParams, FaceStore};
+use dupper_ml::{FaceEngine, analyze_faces, models};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::AppState;
+use crate::throttle::Throttle;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Step {
+    /// Downloading the models (bytes).
+    Models,
+    /// Loading them on the GPU.
+    Loading,
+    Listing,
+    Faces,
+    Grouping,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FacesSummary {
+    pub root: PathBuf,
+    pub images: usize,
+    pub analyzed: usize,
+    pub cache_hits: usize,
+    /// Real faces found in the photos analysed in this run.
+    pub faces_found: usize,
+    /// Anime character faces found in them.
+    pub characters_found: usize,
+    /// Drawn photos among them.
+    pub drawn: usize,
+    pub errors: usize,
+    pub first_error: Option<String>,
+    pub clusters: usize,
+    pub elapsed_ms: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct Failed {
+    message: String,
+    cancelled: bool,
+}
+
+/// Emits `faces-progress`, then `faces-done` (with a [`FacesSummary`]) or
+/// `faces-failed`.
+pub fn spawn(app: AppHandle, root: PathBuf) {
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        match run(&app, &state, root) {
+            Ok(summary) => {
+                *state.faces_summary.lock().unwrap() = Some(summary.clone());
+                let _ = app.emit("faces-done", &summary);
+            }
+            Err(e) => {
+                let cancelled = matches!(e, Error::Cancelled);
+                let message = if cancelled {
+                    "Búsqueda de caras cancelada; lo analizado hasta ahora se conserva".into()
+                } else {
+                    e.to_string()
+                };
+                let _ = app.emit("faces-failed", Failed { message, cancelled });
+            }
+        }
+        state.faces_busy.store(false, Ordering::SeqCst);
+    });
+}
+
+fn run(app: &AppHandle, state: &AppState, root: PathBuf) -> dupper_core::Result<FacesSummary> {
+    let started = Instant::now();
+    let cancel = Arc::clone(&state.faces_cancel);
+    let emitter = Throttle::new(app.clone(), "faces-progress");
+
+    let dir = models::default_dir().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+    let models = match models::locate(&dir) {
+        Some(m) => m,
+        None => {
+            emitter.emit(Step::Models, 0, models::download_size(&dir), true);
+            models::download(&dir, &cancel, &|done, total| {
+                emitter.emit(Step::Models, done, total, false)
+            })
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::Interrupted => Error::Cancelled,
+                _ => Error::Invalid(e.to_string()),
+            })?
+        }
+    };
+
+    let mut engine = state.faces_engine.lock().unwrap();
+    if engine.is_none() {
+        emitter.emit(Step::Loading, 0, 0, true);
+        let loaded = FaceEngine::load(&models).map_err(Error::Invalid)?;
+        *state.faces_provider.lock().unwrap() = Some(loaded.provider().label());
+        *engine = Some(loaded);
+    }
+    let engine = engine.as_mut().expect("loaded above");
+
+    let mut listed = 0u64;
+    let opts = ScanOptions {
+        images: true,
+        videos: false,
+    };
+    let scanned = scan(&root, &opts, &cancel, |_| {
+        listed += 1;
+        emitter.emit(Step::Listing, listed, 0, false);
+    })?;
+    let files: Vec<_> = scanned
+        .files
+        .into_iter()
+        .filter(|f| f.kind == MediaKind::Image)
+        .collect();
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(storage::default_io_threads(&root))
+        .build()
+        .map_err(|e| Error::Invalid(e.to_string()))?;
+    let path = FaceStore::default_path().ok_or_else(|| Error::Invalid("sin carpeta de datos local".into()))?;
+    let mut store = FaceStore::open(&path)?;
+    let done = AtomicU64::new(0);
+    let total = AtomicU64::new(0);
+    let progress = |event: ProgressEvent| match event {
+        ProgressEvent::StageStarted { files, .. } => {
+            total.store(files as u64, Ordering::Relaxed);
+            emitter.emit(Step::Faces, 0, files as u64, true);
+        }
+        ProgressEvent::FileDone { .. } => {
+            let d = done.fetch_add(1, Ordering::Relaxed) + 1;
+            emitter.emit(Step::Faces, d, total.load(Ordering::Relaxed), false);
+        }
+    };
+    let analysis = analyze_faces(
+        &files,
+        state.ffmpeg.as_ref(),
+        engine,
+        &mut store,
+        &pool,
+        &cancel,
+        &progress,
+    )?;
+
+    let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+    store.prune(&root, &present)?;
+    emitter.emit(Step::Grouping, 0, 0, true);
+    let clusters = store.recluster(&ClusterParams::HUMAN, &ClusterParams::ANIME)?;
+
+    Ok(FacesSummary {
+        root,
+        images: analysis.images,
+        analyzed: analysis.analyzed,
+        cache_hits: analysis.cache_hits,
+        faces_found: analysis.faces,
+        characters_found: analysis.anime_faces,
+        drawn: analysis.drawn,
+        errors: analysis.errors.len(),
+        first_error: analysis.errors.first().map(|e| {
+            let path = e.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+            format!("{path}: {}", e.message)
+        }),
+        clusters: clusters.clusters,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}

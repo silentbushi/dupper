@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use dupper_core::{
     CaptureMeta, Error, FileEntry, HashCache, Journal, MediaKind, OpOutcome, ProgressEvent,
@@ -16,8 +16,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::AppState;
-
-const EMIT_INTERVAL: Duration = Duration::from_millis(100);
+use crate::throttle::Throttle;
 
 pub struct RenameSession {
     pub root: PathBuf,
@@ -81,14 +80,6 @@ enum Step {
 }
 
 #[derive(Clone, Serialize)]
-struct Progress {
-    step: Step,
-    done: u64,
-    /// 0 when unknown (listing).
-    total: u64,
-}
-
-#[derive(Clone, Serialize)]
 struct Failed {
     message: String,
     cancelled: bool,
@@ -126,7 +117,7 @@ fn prepare(
 ) -> dupper_core::Result<RenameSession> {
     let started = Instant::now();
     let cancel = Arc::clone(&state.rename_cancel);
-    let emitter = Throttle::new(app.clone());
+    let emitter = Throttle::new(app.clone(), "rename-progress");
     let mut listed = 0u64;
     let scanned = scan(&root, &opts, &cancel, |_| {
         listed += 1;
@@ -284,7 +275,7 @@ pub fn spawn_apply(app: AppHandle, root: PathBuf, plan: Plan) {
         let state = app.state::<AppState>();
         let moves = plan.moves();
         let total = moves.len() as u64;
-        let emitter = Throttle::new(app.clone());
+        let emitter = Throttle::new(app.clone(), "rename-progress");
         emitter.emit(Step::Applying, 0, total, true);
         let result = Journal::default_path()
             .ok_or_else(|| Error::Invalid("no hay carpeta de datos local".into()))
@@ -325,36 +316,4 @@ fn build_pool(root: &Path) -> dupper_core::Result<rayon::ThreadPool> {
         .num_threads(storage::default_io_threads(root))
         .build()
         .map_err(|e| Error::Invalid(e.to_string()))
-}
-
-/// Emits `rename-progress` at most every [`EMIT_INTERVAL`], from any thread.
-struct Throttle {
-    app: AppHandle,
-    last: std::sync::Mutex<Instant>,
-}
-
-impl Throttle {
-    fn new(app: AppHandle) -> Self {
-        Self {
-            app,
-            last: std::sync::Mutex::new(Instant::now() - EMIT_INTERVAL),
-        }
-    }
-
-    fn emit(&self, step: Step, done: u64, total: u64, force: bool) {
-        let Ok(mut last) = (if force {
-            Ok(self.last.lock().unwrap())
-        } else {
-            self.last.try_lock()
-        }) else {
-            return;
-        };
-        if !force && last.elapsed() < EMIT_INTERVAL {
-            return;
-        }
-        *last = Instant::now();
-        let _ = self
-            .app
-            .emit("rename-progress", Progress { step, done, total });
-    }
 }

@@ -47,6 +47,16 @@ fn extension(path: &Path) -> String {
 /// Decodes `path`, applies its EXIF orientation and shrinks it to [`WORKING_SIZE`].
 /// HEIC/AVIF need `ff`.
 pub fn decode(path: &Path, ff: Option<&Ffmpeg>) -> io::Result<Decoded> {
+    // Small images are enlarged to the working size, as cached fingerprints expect.
+    decode_impl(path, ff, WORKING_SIZE, true)
+}
+
+/// Like [`decode`], shrinking to fit a `max`×`max` box instead (never enlarging).
+pub fn decode_fit(path: &Path, ff: Option<&Ffmpeg>, max: u32) -> io::Result<Decoded> {
+    decode_impl(path, ff, max, false)
+}
+
+fn decode_impl(path: &Path, ff: Option<&Ffmpeg>, max: u32, enlarge: bool) -> io::Result<Decoded> {
     let ext = extension(path);
     // One sequential read: the fastest way to get a file over SMB.
     let bytes = std::fs::read(path)?;
@@ -54,7 +64,7 @@ pub fn decode(path: &Path, ff: Option<&Ffmpeg>) -> io::Result<Decoded> {
 
     let (image, width, height) = if FFMPEG_EXTS.contains(&ext.as_str()) {
         let ff = ff.ok_or_else(|| io::Error::other("se necesita FFmpeg para HEIC/AVIF"))?;
-        decode_with_ffmpeg(ff, path)?
+        decode_with_ffmpeg(ff, path, max)?
     } else {
         let full = if RAW_EXTS.contains(&ext.as_str()) {
             let preview = largest_embedded_jpeg(&bytes)
@@ -69,7 +79,12 @@ pub fn decode(path: &Path, ff: Option<&Ffmpeg>) -> io::Result<Decoded> {
             full.apply_orientation(o);
         }
         let (w, h) = (full.width(), full.height());
-        (full.thumbnail(WORKING_SIZE, WORKING_SIZE), w, h)
+        let fitted = if enlarge || w > max || h > max {
+            full.thumbnail(max, max)
+        } else {
+            full
+        };
+        (fitted, w, h)
     };
 
     Ok(Decoded {
@@ -85,7 +100,7 @@ pub fn decode(path: &Path, ff: Option<&Ffmpeg>) -> io::Result<Decoded> {
 
 /// FFmpeg applies the stored rotation itself; returns the image shrunk to the
 /// working size plus the full displayed dimensions.
-fn decode_with_ffmpeg(ff: &Ffmpeg, path: &Path) -> io::Result<(DynamicImage, u32, u32)> {
+fn decode_with_ffmpeg(ff: &Ffmpeg, path: &Path, max: u32) -> io::Result<(DynamicImage, u32, u32)> {
     let mut probe: Vec<OsString> = [
         "-v",
         "error",
@@ -109,7 +124,7 @@ fn decode_with_ffmpeg(ff: &Ffmpeg, path: &Path) -> io::Result<(DynamicImage, u32
     let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into()];
     args.push(path.into());
     let fit = format!(
-        "scale=w='min({WORKING_SIZE},iw)':h='min({WORKING_SIZE},ih)':force_original_aspect_ratio=decrease"
+        "scale=w='min({max},iw)':h='min({max},ih)':force_original_aspect_ratio=decrease"
     );
     args.extend(
         [

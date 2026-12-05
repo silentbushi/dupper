@@ -9,7 +9,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
+use crate::faces_job::{self, FacesSummary};
 use crate::rename_job::{self, Filter, Preview, RenameSummary};
+use dupper_faces::{FacePage, GroupKey, LibraryStats, PersonGroup};
 use crate::scan_job::{self, Summary};
 
 type CmdResult<T> = Result<T, String>;
@@ -314,4 +316,116 @@ pub async fn rename_apply(app: AppHandle, options: RenameOptions) -> CmdResult<u
         Ok(count)
     })
     .await
+}
+
+#[derive(Serialize)]
+pub struct FacesStatus {
+    /// The face models are downloaded.
+    models: bool,
+    /// Where inference runs, once loaded: "GPU (DirectML)" or "CPU".
+    provider: Option<&'static str>,
+    busy: bool,
+    library: LibraryStats,
+    /// The last search in this session.
+    summary: Option<FacesSummary>,
+}
+
+#[tauri::command]
+pub async fn faces_status(app: AppHandle) -> CmdResult<FacesStatus> {
+    blocking(app, |state| {
+        Ok(FacesStatus {
+            models: dupper_ml::models::default_dir()
+                .and_then(|d| dupper_ml::models::locate(&d))
+                .is_some(),
+            provider: *state.faces_provider.lock().unwrap(),
+            busy: state.faces_busy.load(Ordering::SeqCst),
+            library: state.with_faces(|s| s.stats())?,
+            summary: state.faces_summary.lock().unwrap().clone(),
+        })
+    })
+    .await
+}
+
+/// Starts looking for faces in the photos of `root`; progress and the result arrive
+/// as events.
+#[tauri::command]
+pub fn faces_analyze(app: AppHandle, state: State<'_, AppState>, root: PathBuf) -> CmdResult<()> {
+    let root = std::path::absolute(&root).map_err(|e| e.to_string())?;
+    if !root.is_dir() {
+        return Err(format!("No es una carpeta accesible: {}", root.display()));
+    }
+    if state.faces_busy.swap(true, Ordering::SeqCst) {
+        return Err("Ya hay una búsqueda de caras en curso".into());
+    }
+    // Lets the webview show the photos the faces come from.
+    if let Err(e) = app.asset_protocol_scope().allow_directory(&root, true) {
+        state.faces_busy.store(false, Ordering::SeqCst);
+        return Err(e.to_string());
+    }
+    state.faces_cancel.store(false, Ordering::SeqCst);
+    faces_job::spawn(app, root);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn faces_cancel(state: State<'_, AppState>) {
+    state.faces_cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn people_list(app: AppHandle, include_hidden: bool) -> CmdResult<Vec<PersonGroup>> {
+    blocking(app, move |state| state.with_faces(|s| s.people(include_hidden))).await
+}
+
+#[tauri::command]
+pub async fn person_faces(
+    app: AppHandle,
+    key: GroupKey,
+    offset: usize,
+    limit: usize,
+) -> CmdResult<FacePage> {
+    let handle = app.clone();
+    blocking(app, move |state| {
+        let page = state.with_faces(|s| s.faces(key, offset, limit))?;
+        // Photos from folders analysed in an earlier session must be viewable too.
+        let dirs: HashSet<&Path> = page.faces.iter().filter_map(|f| f.path.parent()).collect();
+        let scope = handle.asset_protocol_scope();
+        for dir in dirs {
+            let _ = scope.allow_directory(dir, false);
+        }
+        Ok(page)
+    })
+    .await
+}
+
+/// Names a group (or renames a person); a name already in use merges both.
+#[tauri::command]
+pub async fn person_name(app: AppHandle, key: GroupKey, name: String) -> CmdResult<i64> {
+    blocking(app, move |state| state.with_faces(|s| s.name_group(key, &name))).await
+}
+
+#[tauri::command]
+pub async fn person_merge(app: AppHandle, from: GroupKey, into: i64) -> CmdResult<()> {
+    blocking(app, move |state| state.with_faces(|s| s.merge(from, into))).await
+}
+
+#[tauri::command]
+pub async fn person_hide(app: AppHandle, person: i64, hidden: bool) -> CmdResult<()> {
+    blocking(app, move |state| state.with_faces(|s| s.set_hidden(person, hidden))).await
+}
+
+#[tauri::command]
+pub async fn person_forget(app: AppHandle, person: i64) -> CmdResult<()> {
+    blocking(app, move |state| state.with_faces(|s| s.forget_person(person))).await
+}
+
+#[tauri::command]
+pub async fn faces_move(app: AppHandle, faces: Vec<i64>, person: i64) -> CmdResult<()> {
+    blocking(app, move |state| state.with_faces(|s| s.move_faces(&faces, person))).await
+}
+
+/// "Not this person": the faces leave every group.
+#[tauri::command]
+pub async fn faces_remove(app: AppHandle, faces: Vec<i64>) -> CmdResult<()> {
+    blocking(app, move |state| state.with_faces(|s| s.remove_faces(&faces))).await
 }
